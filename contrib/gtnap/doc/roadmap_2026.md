@@ -57,7 +57,7 @@ The main goal this year is to consolidate the use of GTNAP/Forms in the Aspec pr
 - Sprint 20: Aspec-clone app: Support for editbox with char patterns (date/time/document).
 - Sprint 21: --> Possible maintenance tasks for current projects. HBOFFICE Vendorization **Done Sprint 110 31/07/26**
 - Sprint 22: Aspec-clone app: Keyboard navigation within the form. Hotkeys. **Done Sprint 117 15/11/26**
-- Sprint 23: Aspec-clone app: Messagebox, secondary windows.
+- Sprint 23: Aspec-clone app: ~~Messagebox, secondary windows.~~ DateView widget (NAppGUI and Designer) **Done Sprint 118 30/11/26**
 - Sprint 24: Aspec-clone app: Reuse parts in designer.
 
 ## Non planned sprints
