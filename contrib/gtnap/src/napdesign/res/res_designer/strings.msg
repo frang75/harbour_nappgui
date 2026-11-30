@@ -24,9 +24,10 @@ TEXT_NEW_SCROLLVIEW A new scroll view will be placed in cell (%d, %d) of '%s' la
 TEXT_NEW_TEXTVIEW   A new textview will be placed in cell (%d, %d) of '%s' layout
 TEXT_NEW_IMAGEVIEW  A new imageview will be placed in cell (%d, %d) of '%s' layout
 TEXT_NEW_TABLEVIEW  A new tableview will be placed in cell (%d, %d) of '%s' layout
+TEXT_NEW_DATEVIEW   A new dateview will be placed in cell (%d, %d) of '%s' layout
+TEXT_NEW_PANEL      A new panel will be placed in cell (%d, %d) of '%s' layout
 TEXT_NEW_HLINE      A new horizontal separator will be placed in cell (%d, %d) of '%s' layout
 TEXT_NEW_VLINE      A new vertical separator will be placed in cell (%d, %d) of '%s' layout
-TEXT_NEW_PANEL      A new panel will be placed in cell (%d, %d) of '%s' layout
 TEXT_NEW_SUBLAYOUT  A new sublayout will be placed in cell (%d, %d) of '%s' layout
 TEXT_NEW_FORM       A new form will be created with this filename and properties
 TEXT_PROPS_FORM     Change the filename and forms properties
@@ -53,9 +54,10 @@ TEXT_SVIEW_PROPS    Scroll view properties
 TEXT_TEXT_PROPS     Textview properties
 TEXT_IMAGE_PROPS    Imageview properties
 TEXT_TABLE_PROPS    Tableview properties
+TEXT_DATEVIEW_PROPS Dateview properties
+TEXT_PANEL_PROPS    Panel properties
 TEXT_HLINE_PROPS    HorzLine properties
 TEXT_VLINE_PROPS    VertLine properties
-TEXT_PANEL_PROPS    Panel properties
 TEXT_LAYOUT         Layout
 TEXT_LAYOUTS        Layouts
 TEXT_BUTTONS        Buttons
@@ -98,6 +100,7 @@ TEXT_PANEL          Panel
 TEXT_TEXT_VIEW      Text View
 TEXT_IMAGE_VIEW     Image View
 TEXT_TABLE_VIEW     Table View
+TEXT_DATE_VIEW      Date View
 TEXT_VIEW           View
 TEXT_FORM           Form
 TEXT_FORM_PROPS     Form properties
@@ -153,6 +156,7 @@ TEXT_IMAGE          Image
 TEXT_ICON_PATH      Icon path
 TEXT_IMAGE_PATH     Image path
 TEXT_AUTOSIZE       Autosize
+TEXT_FIRST_WDAY     First day
 TEXT_ELEMENTS       Elements
 TEXT_DEFAULT        default
 TEXT_LOAD_IMAGE     Load image
@@ -181,9 +185,10 @@ TEXT_CELL_SVIEW     ScrollViewCell
 TEXT_CELL_TEXT      TextViewCell
 TEXT_CELL_IMAGE     ImageViewCell
 TEXT_CELL_TABLE     TableCell
+TEXT_CELL_DATEVIEW  DateViewCell
+TEXT_CELL_PANEL     PanelCell
 TEXT_CELL_HLINE     HLineCell
 TEXT_CELL_VLINE     VLineCell
-TEXT_CELL_PANEL     PanelCell
 TEXT_CELL_LAYOUT    LayoutCell
 TEXT_FILE           File
 TEXT_FILENAME       Filename
@@ -307,6 +312,7 @@ TIP_IMAGE_MHEIGHT   Imageview height.
 TIP_IMAGE_SCALE     Image scale mode (Aspect recommended).
 TIP_TABLE_MWIDTH    Tableview width.
 TIP_TABLE_MHEIGHT   Tableview height.
+TIP_DATE_WDAY       First day of the week ('Locale' uses the operating system setting).
 TIP_COLUMN_TITLE    Column title.
 TIP_COLUMN_HALIGN   Column header alignment.
 TIP_COLUMN_DALIGN   Column data alignment.

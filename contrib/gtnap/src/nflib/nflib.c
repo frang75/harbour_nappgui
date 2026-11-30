@@ -8,6 +8,7 @@
 #include <draw2d/image.h>
 #include <core/dbind.h>
 #include <core/respack.h>
+#include <osbs/btime.h>
 #include <osbs/log.h>
 #include <sewer/blib.h>
 #include <sewer/cassert.h>
@@ -55,9 +56,10 @@ static void i_dbind(void)
     dbind_enum(celltype_t, ekCELL_TYPE_TEXT, "");
     dbind_enum(celltype_t, ekCELL_TYPE_IMAGE, "");
     dbind_enum(celltype_t, ekCELL_TYPE_TABLEVIEW, "");
+    dbind_enum(celltype_t, ekCELL_TYPE_DATEVIEW, "");
+    dbind_enum(celltype_t, ekCELL_TYPE_PANEL, "");
     dbind_enum(celltype_t, ekCELL_TYPE_HLINE, "");
     dbind_enum(celltype_t, ekCELL_TYPE_VLINE, "");
-    dbind_enum(celltype_t, ekCELL_TYPE_PANEL, "");
     dbind_enum(celltype_t, ekCELL_TYPE_LAYOUT, "");
     dbind_enum(halign_t, ekHALIGN_LEFT, "Left");
     dbind_enum(halign_t, ekHALIGN_CENTER, "Center");
@@ -78,6 +80,14 @@ static void i_dbind(void)
     dbind_enum(scale_t, ekSCALE_FIT, "Fit");
     dbind_enum(ffamily_t, ekFFAMILY_REGULAR, "Regular");
     dbind_enum(ffamily_t, ekFFAMILY_MONOSPACE, "Monospace");
+    dbind_enum(fwday_t, ekFWDAY_LOCALE, "Locale");
+    dbind_enum(fwday_t, ekFWDAY_SUNDAY, "Sunday");
+    dbind_enum(fwday_t, ekFWDAY_MONDAY, "Monday");
+    dbind_enum(fwday_t, ekFWDAY_TUESDAY, "Tuesday");
+    dbind_enum(fwday_t, ekFWDAY_WEDNESDAY, "Wednesday");
+    dbind_enum(fwday_t, ekFWDAY_THURSDAY, "Thursday");
+    dbind_enum(fwday_t, ekFWDAY_FRIDAY, "Friday");
+    dbind_enum(fwday_t, ekFWDAY_SATURDAY, "Saturday");
     dbind(FFont, ffamily_t, family);
     dbind(FFont, real32_t, size);
     dbind(FFont, bool_t, bold);
@@ -145,20 +155,22 @@ static void i_dbind(void)
     dbind(FHeader, real32_t, width);
     dbind(FHeader, real32_t, min_width);
     dbind(FHeader, real32_t, max_width);
-    dbind(FTable, real32_t, min_width);
-    dbind(FTable, real32_t, min_height);
-    dbind(FTable, ArrSt(FHeader) *, headers);
-    dbind(FHline, real32_t, length);
-    dbind(FVline, real32_t, length);
-    dbind(FPanel, bool_t, autosize);
-    dbind(FPanel, real32_t, min_width);
-    dbind(FPanel, real32_t, min_height);
     dbind(FColumn, bool_t, expand);
     dbind(FColumn, real32_t, margin_right);
     dbind(FColumn, real32_t, forced_width);
     dbind(FRow, bool_t, expand);
     dbind(FRow, real32_t, margin_bottom);
     dbind(FRow, real32_t, forced_height);
+    dbind(FTable, real32_t, min_width);
+    dbind(FTable, real32_t, min_height);
+    dbind(FTable, ArrSt(FHeader) *, headers);
+    dbind(FDate, FFont, font);
+    dbind(FDate, fwday_t, first_wday);
+    dbind(FPanel, bool_t, autosize);
+    dbind(FPanel, real32_t, min_width);
+    dbind(FPanel, real32_t, min_height);
+    dbind(FHline, real32_t, length);
+    dbind(FVline, real32_t, length);
     dbind(FCell, String *, name);
     dbind(FCell, bool_t, tabstop);
     dbind(FCell, celltype_t, type);
@@ -308,31 +320,6 @@ static void i_dbind(void)
     dbind_default(FHeader, real32_t, max_width, 1000);
     dbind_increment(FHeader, real32_t, max_width, 1);
     dbind_precision(FHeader, real32_t, max_width, 1);
-    dbind_default(FTable, real32_t, min_width, 100);
-    dbind_increment(FTable, real32_t, min_width, 1);
-    dbind_precision(FTable, real32_t, min_width, 1);
-    dbind_range(FTable, real32_t, min_width, 10, 1000);
-    dbind_default(FTable, real32_t, min_height, 100);
-    dbind_increment(FTable, real32_t, min_height, 1);
-    dbind_precision(FTable, real32_t, min_height, 1);
-    dbind_range(FTable, real32_t, min_height, 10, 1000);
-    dbind_default(FHline, real32_t, length, 100);
-    dbind_increment(FHline, real32_t, length, 1);
-    dbind_precision(FHline, real32_t, length, 1);
-    dbind_range(FHline, real32_t, length, 10, 1000);
-    dbind_default(FVline, real32_t, length, 100);
-    dbind_increment(FVline, real32_t, length, 1);
-    dbind_precision(FVline, real32_t, length, 1);
-    dbind_range(FVline, real32_t, length, 10, 1000);
-    dbind_default(FPanel, bool_t, autosize, TRUE);
-    dbind_default(FPanel, real32_t, min_width, 100);
-    dbind_increment(FPanel, real32_t, min_width, 1);
-    dbind_precision(FPanel, real32_t, min_width, 1);
-    dbind_range(FPanel, real32_t, min_width, 10, 1000);
-    dbind_default(FPanel, real32_t, min_height, 100);
-    dbind_increment(FPanel, real32_t, min_height, 1);
-    dbind_precision(FPanel, real32_t, min_height, 1);
-    dbind_range(FPanel, real32_t, min_height, 10, 1000);
     dbind_default(FColumn, bool_t, expand, FALSE);
     dbind_default(FColumn, real32_t, margin_right, 0);
     dbind_default(FColumn, real32_t, forced_width, 0);
@@ -351,6 +338,32 @@ static void i_dbind(void)
     dbind_range(FRow, real32_t, forced_height, 0, 1000);
     dbind_precision(FRow, real32_t, margin_bottom, 1);
     dbind_precision(FRow, real32_t, forced_height, 1);
+    dbind_default(FTable, real32_t, min_width, 100);
+    dbind_increment(FTable, real32_t, min_width, 1);
+    dbind_precision(FTable, real32_t, min_width, 1);
+    dbind_range(FTable, real32_t, min_width, 10, 1000);
+    dbind_default(FTable, real32_t, min_height, 100);
+    dbind_increment(FTable, real32_t, min_height, 1);
+    dbind_precision(FTable, real32_t, min_height, 1);
+    dbind_range(FTable, real32_t, min_height, 10, 1000);
+    dbind_default(FDate, fwday_t, first_wday, ekFWDAY_LOCALE);
+    dbind_default(FPanel, bool_t, autosize, TRUE);
+    dbind_default(FPanel, real32_t, min_width, 100);
+    dbind_increment(FPanel, real32_t, min_width, 1);
+    dbind_precision(FPanel, real32_t, min_width, 1);
+    dbind_range(FPanel, real32_t, min_width, 10, 1000);
+    dbind_default(FPanel, real32_t, min_height, 100);
+    dbind_increment(FPanel, real32_t, min_height, 1);
+    dbind_precision(FPanel, real32_t, min_height, 1);
+    dbind_range(FPanel, real32_t, min_height, 10, 1000);
+    dbind_default(FHline, real32_t, length, 100);
+    dbind_increment(FHline, real32_t, length, 1);
+    dbind_precision(FHline, real32_t, length, 1);
+    dbind_range(FHline, real32_t, length, 10, 1000);
+    dbind_default(FVline, real32_t, length, 100);
+    dbind_increment(FVline, real32_t, length, 1);
+    dbind_precision(FVline, real32_t, length, 1);
+    dbind_range(FVline, real32_t, length, 10, 1000);
     dbind_default(FCell, bool_t, tabstop, TRUE);
     dbind_default(FCell, celltype_t, type, ekCELL_TYPE_EMPTY);
     dbind_default(FCell, halign_t, halign, ekHALIGN_LEFT);
@@ -415,9 +428,10 @@ static void i_dbind(void)
     dbind(FWidget, FText *, text);
     dbind(FWidget, FImage *, image);
     dbind(FWidget, FTable*, table);
+    dbind(FWidget, FDate*, date);
+    dbind(FWidget, FPanel*, panel);
     dbind(FWidget, FHline*, hline);
     dbind(FWidget, FVline*, vline);
-    dbind(FWidget, FPanel*, panel);
     dbind(FWidget, FLayout *, layout);
     dbind(FCell, FWidget, widget);
 
@@ -439,9 +453,10 @@ static void i_dbind(void)
     dbind_default(FWidget, FText *, text, NULL);
     dbind_default(FWidget, FImage *, image, NULL);
     dbind_default(FWidget, FTable*, table, NULL);
+    dbind_default(FWidget, FDate*, date, NULL);
+    dbind_default(FWidget, FPanel*, panel, NULL);
     dbind_default(FWidget, FHline*, hline, NULL);
     dbind_default(FWidget, FVline*, vline, NULL);
-    dbind_default(FWidget, FPanel*, panel, NULL);
     dbind_default(FWidget, FLayout *, layout, NULL);
 }
 
@@ -589,4 +604,32 @@ gui_scale_t _nflib_scale(const scale_t scale)
         cassert_default(scale);
     }
     return ekGUI_SCALE_ASPECT;
+}
+
+/*---------------------------------------------------------------------------*/
+
+week_day_t _nflib_wday(const fwday_t wday)
+{
+    switch (wday)
+    {
+    case ekFWDAY_LOCALE:
+        return btime_first_wday();
+    case ekFWDAY_SUNDAY:
+        return ekSUNDAY;
+    case ekFWDAY_MONDAY:
+        return ekMONDAY;
+    case ekFWDAY_TUESDAY:
+        return ekTUESDAY;
+    case ekFWDAY_WEDNESDAY:
+        return ekWEDNESDAY;
+    case ekFWDAY_THURSDAY:
+        return ekTHURSDAY;
+    case ekFWDAY_FRIDAY:
+        return ekFRIDAY;
+    case ekFWDAY_SATURDAY:
+        return ekSATURDAY;
+    default:
+        cassert_default(wday);
+    }
+    return ekMONDAY;
 }

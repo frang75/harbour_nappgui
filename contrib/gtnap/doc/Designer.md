@@ -32,6 +32,7 @@
     - [PopUp Button properties](#popup-button-properties)
     - [Table View properties](#table-view-properties)
     - [Image View properties](#image-view-properties)
+    - [Date View properties](#date-view-properties)
     - [Custom View properties](#custom-view-properties)
     - [Scroll View properties](#scroll-view-properties)
     - [Horizontal Slider properties](#horizontal-slider-properties)
@@ -723,6 +724,22 @@ More information in the [official NAppGUI documentation](https://nappgui.com/en/
     - **Fit:** The size of the control will be automatically sized to the original size of the image, ignoring the Width/Height parameters.
 
 - **Image:** Relative path between the form location and the icon location. It cannot be changed directly, it is calculated based on the selected icon file. If we put the mouse over the button [...] we will see the complete relative path.
+
+### Date View properties
+
+Calendar control to select a date. It shows a header with the month and year (and navigation buttons), the weekday initials and a grid with the days. Unlike other views, it has no Width/Height properties: its default size is calculated automatically from the font.
+
+- **First day:** First day of the week (first column of the calendar).
+
+    - **Locale:** Taken from the operating system regional settings (default).
+
+    - **Sunday ... Saturday:** Fixed first day, regardless of the system settings.
+
+- **Font:** Only **Font type** and **Font size** can be edited. See [Font properties](#font-properties). The month title and the current day are displayed in bold by the control itself.
+
+> **Important:** If the cell is larger than the default size, the calendar will be centered horizontally and more weeks will be displayed vertically. If it is smaller, only the elements that fit will be displayed: first the header is hidden, then the weekday initials and finally the weeks that do not fit.
+
+> **Important:** The month and weekday names are taken from the operating system language at runtime. In the canvas, the current month is displayed as a preview.
 
 ### Custom View properties
 
