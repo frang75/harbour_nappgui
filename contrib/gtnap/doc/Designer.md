@@ -424,7 +424,7 @@ Each editing operation performed on a form is stored in an undo stack. We can re
 
 ## Duplicate forms
 
-Press `[Duplicate form]` in the toolbar (or `File->Duplicate form`) to create a copy of the active form. The new form is named `<name>_copy` and is added at the end of the _Forms list_, with the same content and description as the original, including any unsaved changes. The copy is not written to disk until we use `Save all forms`. If a form called `<name>_copy` already exists, the next free name will be used: `<name>_copy2`, `<name>_copy3`, ... The option is disabled when there is no active form.
+Press `[Duplicate form]` in the toolbar (or `File->Duplicate form`) to create a copy of the active form. The new form is named `<name>_copy` and is inserted in the _Forms list_ just below the original, with the same content and description as the original, including any unsaved changes. The copy is not written to disk until we use `Save all forms`. If a form called `<name>_copy` already exists, the next free name will be used: `<name>_copy2`, `<name>_copy3`, ... The option is disabled when there is no active form.
 
 ## Save, Export
 

@@ -481,8 +481,8 @@ static void i_OnDuplicateFormClick(Designer *app, Event *e)
         {
             const char_t *name = i_list_text(app->form_list, app->config.sel_form);
             String *filename = str_printf("%s_copy", name);
-            uint32_t n = listbox_count(app->form_list);
             uint32_t i = 2;
+            uint32_t pos = UINT32_MAX;
             DForm *cform = NULL;
 
             while (i_exists_form_name(app, tc(filename)) == TRUE)
@@ -492,13 +492,15 @@ static void i_OnDuplicateFormClick(Designer *app, Event *e)
                 i += 1;
             }
 
+            /* The copy is inserted just below the original form */
+            pos = app->config.sel_form + 1;
             cform = dform_copy(form);
-            cassert(n == arrpt_size(app->forms, DForm));
-            listbox_add_elem(app->form_list, tc(filename), NULL);
-            arrpt_append(app->forms, cform, DForm);
-            listbox_select(app->form_list, n, TRUE);
-            app->config.sel_form = n;
-            i_open_form(app, n);
+            cassert(listbox_count(app->form_list) == arrpt_size(app->forms, DForm));
+            listbox_ins_elem(app->form_list, pos, tc(filename), NULL);
+            arrpt_insert(app->forms, pos, cform, DForm);
+            listbox_select(app->form_list, pos, TRUE);
+            app->config.sel_form = pos;
+            i_open_form(app, pos);
             i_update_form_controls(app, TRUE);
             str_destroy(&filename);
         }
