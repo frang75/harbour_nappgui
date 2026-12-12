@@ -532,7 +532,7 @@ static void i_OnPropsFormClick(Designer *app, Event *e)
         else if (i_exists_form_name(app, tc(filename)) == FALSE)
         {
             String *oldpath = str_cpath("%s/%s.%s", tc(app->config.folder_path), name, i_FILE_EXT);
-            bool_t renamed = FALSE;
+            bool_t renamed = TRUE;
             if (hfile_exists(tc(oldpath), NULL) == TRUE)
             {
                 String *newpath = str_cpath("%s/%s.%s", tc(app->config.folder_path), tc(filename), i_FILE_EXT);
@@ -1742,14 +1742,14 @@ static Menu *i_menu(Designer *app)
     menuitem_submenu(item2, &submenu2);
     menuitem_submenu(item3, &submenu3);
     menuitem_submenu(item4, &submenu4);
-    
+
 #if defined(__APPLE__)
     {
         MenuItem *appitem = menuitem_create();
         menu_add_item(menu, appitem);
     }
 #endif
-    
+
     menu_add_item(menu, item1);
     menu_add_item(menu, item2);
     menu_add_item(menu, item3);
@@ -1906,7 +1906,7 @@ static void i_load_config(Designer *app)
 
             for (i = 0; i < ndrawers; ++i)
             {
-                bool_t opened = stm_read_bool(stm);                
+                bool_t opened = stm_read_bool(stm);
                 if (i < tdrawers)
                     wdrawer[i].opened = opened;
             }
@@ -2074,7 +2074,7 @@ static Designer *i_app(void)
     i_add_drawer(app->wdrawers, ekDRAWER_TOOL_PROPS, TEXT_TOOL_PROPS);
     i_add_drawer(app->wdrawers, ekDRAWER_POPUP_PROPS, TEXT_POPUP_PROPS);
     i_add_drawer(app->wdrawers, ekDRAWER_EDIT_PROPS, TEXT_EDIT_PROPS);
-    i_add_drawer(app->wdrawers, ekDRAWER_COMBO_PROPS, TEXT_COMBO_PROPS);    
+    i_add_drawer(app->wdrawers, ekDRAWER_COMBO_PROPS, TEXT_COMBO_PROPS);
     i_add_drawer(app->wdrawers, ekDRAWER_TABS_PROPS, TEXT_TABS_PROPS);
     i_add_drawer(app->wdrawers, ekDRAWER_LIST_PROPS, TEXT_LIST_PROPS);
     i_add_drawer(app->wdrawers, ekDRAWER_HSLIDER_PROPS, TEXT_SLIDER_PROPS);
@@ -2115,7 +2115,7 @@ static Designer *i_app(void)
     i_add_widget(app->bwidgets, ekWIDGET_VERT_SLIDER, TEXT_VERT_SLIDER, VERSLIDER_PNG, ekDRAWER_WIDGET_OTHERS);
     i_add_widget(app->bwidgets, ekWIDGET_PROGRESS, TEXT_PROGRESS_BAR, PROGRESSBAR_PNG, ekDRAWER_WIDGET_OTHERS);
     i_add_widget(app->bwidgets, ekWIDGET_HORZ_LINE, TEXT_HORZ_LINE, HLINE_PNG, ekDRAWER_WIDGET_OTHERS);
-    i_add_widget(app->bwidgets, ekWIDGET_VERT_LINE, TEXT_VERT_LINE, VLINE_PNG, ekDRAWER_WIDGET_OTHERS);           
+    i_add_widget(app->bwidgets, ekWIDGET_VERT_LINE, TEXT_VERT_LINE, VLINE_PNG, ekDRAWER_WIDGET_OTHERS);
     i_load_config(app);
     return app;
 }
