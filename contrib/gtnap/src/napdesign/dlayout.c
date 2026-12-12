@@ -2222,7 +2222,7 @@ R2Df dlayout_sel_rect(const DSelect *sel)
 
 /*---------------------------------------------------------------------------*/
 
-R2Df dlayout_flayout_rect(const DLayout *dlayout, const FLayout *flayout, const FLayout *ref_flayout)
+static const DLayout *i_find_dlayout(const DLayout *dlayout, const FLayout *flayout, const FLayout *ref_flayout)
 {
     cassert_no_null(dlayout);
     if (flayout != ref_flayout)
@@ -2238,20 +2238,45 @@ R2Df dlayout_flayout_rect(const DLayout *dlayout, const FLayout *flayout, const 
                 if (fcell->type == ekCELL_TYPE_LAYOUT)
                 {
                     const DCell *dcell = dlayout_ccell(dlayout, i, j);
-                    R2Df srect;
+                    const DLayout *sdlayout = NULL;
                     cassert_no_null(dcell);
                     cassert_no_null(dcell->sublayout);
-                    srect = dlayout_flayout_rect(dcell->sublayout, fcell->widget.layout, ref_flayout);
-                    if (srect.size.width > 0 && srect.size.height > 0)
-                        return srect;
+                    sdlayout = i_find_dlayout(dcell->sublayout, fcell->widget.layout, ref_flayout);
+                    if (sdlayout != NULL)
+                        return sdlayout;
                 }
             }
         }
 
-        return r2df(0, 0, -1, -1);
+        return NULL;
     }
     else
     {
-        return dlayout->rect;
+        return dlayout;
     }
+}
+
+/*---------------------------------------------------------------------------*/
+
+R2Df dlayout_flayout_rect(const DLayout *dlayout, const FLayout *flayout, const FLayout *ref_flayout)
+{
+    const DLayout *rdlayout = i_find_dlayout(dlayout, flayout, ref_flayout);
+    if (rdlayout != NULL)
+        return rdlayout->rect;
+    return r2df(0, 0, -1, -1);
+}
+
+/*---------------------------------------------------------------------------*/
+
+R2Df dlayout_fcell_rect(const DLayout *dlayout, const FLayout *flayout, const FLayout *ref_flayout, const uint32_t col, const uint32_t row)
+{
+    const DLayout *rdlayout = i_find_dlayout(dlayout, flayout, ref_flayout);
+    if (rdlayout != NULL)
+    {
+        const DCell *dcell = dlayout_ccell(rdlayout, col, row);
+        cassert_no_null(dcell);
+        return dcell->rect;
+    }
+
+    return r2df(0, 0, -1, -1);
 }

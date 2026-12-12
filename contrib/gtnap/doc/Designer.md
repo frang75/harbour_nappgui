@@ -349,6 +349,16 @@ It is possible that, during the useful life of the form, we need to make changes
 
 What has really happened is that the 2x6 layout has been transformed into a 2x1 layout, adding the previous 2x6 to the right cell, leaving the left cell free. In this free cell, you could add a new sublayout, instead of a widget if the situation requires it.
 
+### Promote cells
+
+The same buttons are available in `Cell properties`. **Promoting a cell** replaces it with a new 2x1 (left/right) or 1x2 (top/bottom) layout, moving the cell to one side and leaving a free cell on the other. It works with any cell: with a widget, with a sublayout or empty.
+
+* The promoted cell remains the same cell: its content, its name and all its properties (alignment, padding, tabstop, widget properties) are moved to the new location. The forms code that accesses the cell by its name does not need to be changed.
+* The cell that now contains the new layout receives a new automatic name.
+* Promoting an empty cell is a quick way to split it while building the skeleton of the form.
+
+> **Important:** Promoting a sublayout from `Layout properties` or promoting the _Layout Cell_ that contains it (in the _Object Inspector_) produces exactly the same result. Only the top-level layout, which is not contained in any cell, must be promoted from `Layout properties`.
+
 ## Radio groups
 
 Radio Buttons only make sense when they are in a group, since only one element in each group can be selected. In NAppGUI the groups are formed at the Layout level, that is, all the Radio Buttons that are in the same sublayout will belong to the same RadioGroup.

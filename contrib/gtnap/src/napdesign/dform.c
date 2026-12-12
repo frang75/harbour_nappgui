@@ -1806,30 +1806,59 @@ bool_t dform_OnRedo(DForm *form, Panel *inspect, Panel *propedit)
 
 /*---------------------------------------------------------------------------*/
 
+/*
+ * Promote a cell: The cell content (widget, sublayout or empty) and all its properties
+ * (name, alignment, padding, ...) are moved to (tcol, trow) cell of 'top_layout'.
+ * The original cell is replaced by 'top_layout' and receives a new auto-name.
+ * For the user, the promoted cell remains the same cell.
+ */
+static void i_promote_cell(FLayout *flayout, const uint32_t col, const uint32_t row, FLayout *top_layout, const uint32_t tcol, const uint32_t trow)
+{
+    FCell *cell = flayout_cell(flayout, col, row);
+    FCell *tcell = flayout_cell(top_layout, tcol, trow);
+    FCell swap;
+    cassert_no_null(cell);
+    cassert_no_null(tcell);
+    cassert(tcell->type == ekCELL_TYPE_EMPTY);
+    swap = *tcell;
+    *tcell = *cell;
+    *cell = swap;
+    flayout_add_layout(flayout, top_layout, col, row);
+}
+
+/*---------------------------------------------------------------------------*/
+
 static bool_t i_promote(DForm *form, FLayout *top_layout, const uint32_t col, const uint32_t row, const DSelect *sel, Panel *inspect, Panel *propedit)
 {
-    const DSelect *psel = NULL;
+    bool_t is_cell = FALSE;
     cassert_no_null(form);
     cassert_no_null(sel);
-    psel = i_parent_sel(form->sel_path, sel);
     i_layout_obj_names(form, top_layout);
 
-    /* We are promoting the top-level layout */
-    if (psel == NULL)
+    /* We are promoting a cell (from Cell Properties) */
+    if (sel->elem == ekLAYELEM_CELL)
     {
-        cassert(sel->flayout == form->fform->layout);
-        flayout_add_layout(top_layout, sel->flayout, col, row);
-        form->fform->layout = top_layout;
+        i_promote_cell(sel->flayout, sel->col, sel->row, top_layout, col, row);
+        is_cell = TRUE;
     }
-    /* We are promoting an inner layout (layoutCell) */
     else
     {
-        FCell *pcell = flayout_cell(psel->flayout, psel->col, psel->row);
-        cassert_no_null(pcell);
-        cassert(pcell->type == ekCELL_TYPE_LAYOUT);
-        cassert(pcell->widget.layout == sel->flayout);
-        flayout_add_layout(top_layout, sel->flayout, col, row);
-        pcell->widget.layout = top_layout;
+        const DSelect *psel = i_parent_sel(form->sel_path, sel);
+
+        /* We are promoting the top-level layout */
+        if (psel == NULL)
+        {
+            cassert(sel->flayout == form->fform->layout);
+            flayout_add_layout(top_layout, sel->flayout, col, row);
+            form->fform->layout = top_layout;
+        }
+        /* We are promoting an inner layout: Same as promoting its parent layout-cell */
+        else
+        {
+            cassert(flayout_ccell(psel->flayout, psel->col, psel->row)->type == ekCELL_TYPE_LAYOUT);
+            cassert(flayout_ccell(psel->flayout, psel->col, psel->row)->widget.layout == sel->flayout);
+            i_promote_cell(psel->flayout, psel->col, psel->row, top_layout, col, row);
+        }
     }
 
     /* Update and synchro dlayout and glayout */
@@ -1849,13 +1878,25 @@ static bool_t i_promote(DForm *form, FLayout *top_layout, const uint32_t col, co
 
     /* Update selectors */
     {
-        R2Df rect = dlayout_flayout_rect(form->dlayout, form->fform->layout, sel->flayout);
         DSelect nsel;
-        i_path_at_mouse(form->dlayout, form->fform->layout, form->glayout, rect.pos.x + 1, rect.pos.y + 1, form->sel_path, &nsel);
+        if (is_cell == TRUE)
+        {
+            /* Select the promoted cell in its new location */
+            R2Df rect = dlayout_fcell_rect(form->dlayout, form->fform->layout, top_layout, col, row);
+            i_path_at_mouse(form->dlayout, form->fform->layout, form->glayout, rect.pos.x + rect.size.width / 2, rect.pos.y + rect.size.height / 2, form->sel_path, &nsel);
+        }
+        else
+        {
+            R2Df rect = dlayout_flayout_rect(form->dlayout, form->fform->layout, sel->flayout);
+            i_path_at_mouse(form->dlayout, form->fform->layout, form->glayout, rect.pos.x + 1, rect.pos.y + 1, form->sel_path, &nsel);
+        }
+
+        /* form->sel must be updated before i_need_save(): The undo frame reads the selection rect
+           and the old dlayout has been destroyed */
+        form->sel = nsel;
         inspect_set(inspect, form);
         propedit_set(propedit, form, &nsel);
         i_need_save(form, TRUE);
-        form->sel = nsel;
         return TRUE;
     }
 }
