@@ -35,6 +35,7 @@ exemplohbnap_company.prg
 exemplohbnap_menu.prg
 exemplohbnap_tabpanel.prg
 exemplohbnap_treeview.prg
+exemplohbnap_editmask.prg
 acentos.prg
 arqtexto.prg
 entrada.prg
