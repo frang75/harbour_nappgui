@@ -40,6 +40,10 @@ _nforms_api bool_t nform_change_embedded_panel(const NForm *form, const NForm *p
 
 _nforms_api bool_t nform_set_listener(NForm *form, const char_t *cell_name, Listener *listener);
 
+_nforms_api bool_t nform_set_cell_visible(NForm *form, const char_t *cell_name, const bool_t visible);
+
+_nforms_api bool_t nform_set_control_tooltip(NForm *form, const char_t *cell_name, const char_t *text);
+
 _nforms_api R2Df nform_get_control_frame(NForm *form, const char_t *cell_name, Window *window);
 
 _nforms_api TableView *nform_get_tableview(NForm *form, const char_t *cell_name);

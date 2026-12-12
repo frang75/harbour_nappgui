@@ -4,9 +4,11 @@
 #include <nflib/fform.h>
 #include <nflib/flayout.h>
 #include <gui/button.h>
+#include <gui/cell.h>
 #include <gui/combo.h>
 #include <gui/edit.h>
 #include <gui/guicontrol.h>
+#include <gui/imageview.h>
 #include <gui/label.h>
 #include <gui/layout.h>
 #include <gui/listbox.h>
@@ -16,6 +18,7 @@
 #include <gui/progress.h>
 #include <gui/tabs.h>
 #include <gui/textview.h>
+#include <gui/view.h>
 #include <gui/window.h>
 #include <geom2d/r2d.h>
 #include <core/heap.h>
@@ -529,6 +532,8 @@ bool_t nform_set_listener(NForm *form, const char_t *cell_name, Listener *listen
     {
         Button *button = guicontrol_button(control);
         Tabs *tabs = guicontrol_tabs(control);
+        Edit *edit = guicontrol_edit(control);
+        Combo *combo = guicontrol_combo(control);
         if (button != NULL)
         {
             button_OnClick(button, listener);
@@ -537,7 +542,80 @@ bool_t nform_set_listener(NForm *form, const char_t *cell_name, Listener *listen
         else if (tabs != NULL)
         {
             tabs_OnSelect(tabs, listener);
+            return TRUE;
         }
+        else if (edit != NULL)
+        {
+            edit_OnChange(edit, listener);
+            return TRUE;
+        }
+        else if (combo != NULL)
+        {
+            combo_OnChange(combo, listener);
+            return TRUE;
+        }
+    }
+
+    return FALSE;
+}
+
+/*---------------------------------------------------------------------------*/
+
+bool_t nform_set_cell_visible(NForm *form, const char_t *cell_name, const bool_t visible)
+{
+    Layout *layout = NULL;
+    uint32_t col = UINT32_MAX, row = UINT32_MAX;
+    cassert_no_null(form);
+    cassert_no_null(form->fform);
+    cassert_no_null(form->glayout);
+    layout = flayout_search_cell_location(form->fform->layout, form->glayout, cell_name, &col, &row);
+    if (layout != NULL)
+    {
+        Cell *cell = layout_cell(layout, col, row);
+        cell_visible(cell, visible);
+        return TRUE;
+    }
+
+    return FALSE;
+}
+
+/*---------------------------------------------------------------------------*/
+
+bool_t nform_set_control_tooltip(NForm *form, const char_t *cell_name, const char_t *text)
+{
+    GuiControl *control = NULL;
+    cassert_no_null(form);
+    cassert_no_null(form->fform);
+    cassert_no_null(form->glayout);
+    control = flayout_search_gui_control(form->fform->layout, form->glayout, cell_name);
+    if (control != NULL)
+    {
+        Button *button = guicontrol_button(control);
+        Edit *edit = guicontrol_edit(control);
+        Combo *combo = guicontrol_combo(control);
+        PopUp *popup = guicontrol_popup(control);
+        Slider *slider = guicontrol_slider(control);
+        ImageView *image = guicontrol_imageview(control);
+        View *view = guicontrol_view(control);
+
+        if (button != NULL)
+            button_tooltip(button, text);
+        else if (edit != NULL)
+            edit_tooltip(edit, text);
+        else if (combo != NULL)
+            combo_tooltip(combo, text);
+        else if (popup != NULL)
+            popup_tooltip(popup, text);
+        else if (slider != NULL)
+            slider_tooltip(slider, text);
+        else if (image != NULL)
+            imageview_tooltip(image, text);
+        else if (view != NULL)
+            view_tooltip(view, text);
+        else
+            return FALSE;
+
+        return TRUE;
     }
 
     return FALSE;
