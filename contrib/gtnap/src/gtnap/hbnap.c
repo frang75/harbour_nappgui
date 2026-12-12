@@ -766,6 +766,33 @@ int32_t hbnap_forms_get_int(HbNapForm *form, const char_t *cell)
 
 /*---------------------------------------------------------------------------*/
 
+const char_t *hbnap_forms_get_text(HbNapForm *form, const char_t *cell)
+{
+    const char_t *value = NULL;
+    cassert_no_null(form);
+    if (nform_get_control_str(form->form, cell, &value) == TRUE && value != NULL)
+        return value;
+    return "";
+}
+
+/*---------------------------------------------------------------------------*/
+
+bool_t hbnap_forms_visible(HbNapForm *form, const char_t *cell, const bool_t visible)
+{
+    cassert_no_null(form);
+    return nform_set_cell_visible(form->form, cell, visible);
+}
+
+/*---------------------------------------------------------------------------*/
+
+bool_t hbnap_forms_tooltip(HbNapForm *form, const char_t *cell, const char_t *text)
+{
+    cassert_no_null(form);
+    return nform_set_control_tooltip(form->form, cell, text);
+}
+
+/*---------------------------------------------------------------------------*/
+
 bool_t hbnap_forms_embed(HbNapForm *form, HbNapForm *embedded_form, const char_t *cell)
 {
     bool_t ok = FALSE;
@@ -1861,6 +1888,40 @@ void hbnap_forms_OnClick(HbNapForm *form, const char_t *cell, HB_ITEM *click_blo
     Listener *listener = i_hbnap_form_listener(click_block, form, i_OnFormButtonClick);
     cassert_no_null(form);
     nform_set_listener(form->form, cell, listener);
+}
+
+/*---------------------------------------------------------------------------*/
+
+static void i_OnFormEditChange(HbNapCallback *callback, Event *e)
+{
+    const EvText *p = event_params(e, EvText);
+    cassert_no_null(callback);
+    cassert_no_null(callback->form);
+    cassert(event_type(e) == ekGUI_EVENT_TXTCHANGE);
+    if (callback->block != NULL)
+    {
+        PHB_ITEM text = hb_itemPutC(NULL, p->text);
+        PHB_ITEM ritem = hb_itemDo(callback->block, 1, text);
+
+        /* As Clipper VALID: .F. --> The control keeps the focus. NIL or .T. --> Normal behaviour */
+        if (HB_ITEM_TYPE(ritem) == HB_IT_LOGICAL && hb_itemGetL(ritem) == HB_FALSE)
+        {
+            bool_t *r = event_result(e, bool_t);
+            *r = FALSE;
+        }
+
+        hb_itemRelease(ritem);
+        hb_itemRelease(text);
+    }
+}
+
+/*---------------------------------------------------------------------------*/
+
+bool_t hbnap_forms_OnChange(HbNapForm *form, const char_t *cell, HB_ITEM *change_block)
+{
+    Listener *listener = i_hbnap_form_listener(change_block, form, i_OnFormEditChange);
+    cassert_no_null(form);
+    return nform_set_listener(form->form, cell, listener);
 }
 
 /*---------------------------------------------------------------------------*/

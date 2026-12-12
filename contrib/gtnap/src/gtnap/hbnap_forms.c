@@ -131,6 +131,38 @@ HB_FUNC(HBNAP_FORMS_GET_INT)
 
 /*---------------------------------------------------------------------------*/
 
+HB_FUNC(HBNAP_FORMS_GET_TEXT)
+{
+    HbNapForm *form = cast(hb_parptr(1), HbNapForm);
+    const char_t *cell = hb_parcx(2);
+    const char_t *text = hbnap_forms_get_text(form, cell);
+    hb_retc(text);
+}
+
+/*---------------------------------------------------------------------------*/
+
+HB_FUNC(HBNAP_FORMS_VISIBLE)
+{
+    HbNapForm *form = cast(hb_parptr(1), HbNapForm);
+    const char_t *cell = hb_parcx(2);
+    bool_t visible = HB_ISLOG(3) ? (bool_t)hb_parl(3) : TRUE;
+    bool_t ok = hbnap_forms_visible(form, cell, visible);
+    hb_retl(ok);
+}
+
+/*---------------------------------------------------------------------------*/
+
+HB_FUNC(HBNAP_FORMS_TOOLTIP)
+{
+    HbNapForm *form = cast(hb_parptr(1), HbNapForm);
+    const char_t *cell = hb_parcx(2);
+    const char_t *text = hb_parcx(3);
+    bool_t ok = hbnap_forms_tooltip(form, cell, text);
+    hb_retl(ok);
+}
+
+/*---------------------------------------------------------------------------*/
+
 HB_FUNC(HBNAP_FORMS_EMBED)
 {
     HbNapForm *form = cast(hb_parptr(1), HbNapForm);
@@ -215,6 +247,17 @@ HB_FUNC(HBNAP_FORMS_ONCLICK)
     const char_t *cell = hb_parcx(2);
     HB_ITEM *block = hb_param(3, HB_IT_BLOCK);
     hbnap_forms_OnClick(form, cell, block);
+}
+
+/*---------------------------------------------------------------------------*/
+
+HB_FUNC(HBNAP_FORMS_ONCHANGE)
+{
+    HbNapForm *form = cast(hb_parptr(1), HbNapForm);
+    const char_t *cell = hb_parcx(2);
+    HB_ITEM *block = hb_param(3, HB_IT_BLOCK);
+    bool_t ok = hbnap_forms_OnChange(form, cell, block);
+    hb_retl(ok);
 }
 
 /*---------------------------------------------------------------------------*/

@@ -44,6 +44,12 @@ extern bool_t hbnap_forms_edit_mask(HbNapForm *form, const char_t *cell, const c
 
 extern int32_t hbnap_forms_get_int(HbNapForm *form, const char_t *cell);
 
+extern const char_t *hbnap_forms_get_text(HbNapForm *form, const char_t *cell);
+
+extern bool_t hbnap_forms_visible(HbNapForm *form, const char_t *cell, const bool_t visible);
+
+extern bool_t hbnap_forms_tooltip(HbNapForm *form, const char_t *cell, const char_t *text);
+
 extern bool_t hbnap_forms_embed(HbNapForm *form, HbNapForm *embedded_form, const char_t *cell);
 
 extern void hbnap_forms_bind(HbNapForm *form, HB_ITEM *cell_bind);
@@ -61,6 +67,8 @@ extern void hbnap_forms_tree_bind(HbNapForm *form, const char_t *cell, HB_ITEM *
 extern void hbnap_forms_item_list(HbNapForm *form, const char_t *cell, HB_ITEM *items);
 
 extern void hbnap_forms_OnClick(HbNapForm *form, const char_t *cell, HB_ITEM *click_block);
+
+extern bool_t hbnap_forms_OnChange(HbNapForm *form, const char_t *cell, HB_ITEM *change_block);
 
 extern void hbnap_hotkey(HbNapForm *form, const int key, const int modifiers, HB_ITEM *hotkey_block);
 
