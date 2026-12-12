@@ -139,6 +139,7 @@ TEXT_AUTOSELECT     Autoselect
 TEXT_PASSMODE       Passmode
 TEXT_RESIZABLE      Resizable
 TEXT_TABSTOP        Tabstop
+TEXT_VISIBLE        Visible
 TEXT_TABORDER       Taborder
 TEXT_COLOR          Color
 TEXT_BACKGROUND     Background
@@ -235,6 +236,7 @@ TEXT_RUNTIME_PANEL  Runtime panel
 TIP_LAYOUT_NAME     Layout name. It will be useful to locate the layout at runtime.
 TIP_CELL_NAME       Cell name. It will be useful to locate the cell at runtime.
 TIP_CELL_TABSTOP    If uncheck, this cell cannot be selected using the [TAB] key.
+TIP_CELL_VISIBLE    If uncheck, the cell content will be hidden in the final form, keeping its space.
 TIP_TOP_PADDING     Padding at top of cell (in px).
 TIP_LEFT_PADDING    Padding at left of cell (in px).
 TIP_BOTTOM_PADDING  Padding at bottom of cell (in px).

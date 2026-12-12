@@ -347,6 +347,7 @@ struct _fcell_t
 {
     String *name;
     bool_t tabstop;
+    bool_t visible;
     celltype_t type;
     halign_t halign;
     valign_t valign;

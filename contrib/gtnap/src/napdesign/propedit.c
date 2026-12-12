@@ -46,6 +46,7 @@ struct _propdata_t
     Layout *column_layout;
     Layout *row_layout;
     Layout *cell_layout;
+    Cell *tabstop_cell;
     Layout *label_layout;
     Layout *button_layout;
     Layout *check_layout;
@@ -2491,6 +2492,7 @@ static Panel *i_cell_props_panel(PropData *data)
     Layout *layout4 = i_value_updown_layout(gui_text(TIP_BOTTOM_PADDING));
     Layout *layout5 = i_value_updown_layout(gui_text(TIP_RIGHT_PADDING));
     Layout *layout6 = i_promote_buttons(data, TRUE);
+    Layout *layout7 = layout_create(3, 1);
     Label *label1 = label_create();
     Label *label2 = label_create();
     Label *label3 = label_create();
@@ -2502,10 +2504,12 @@ static Panel *i_cell_props_panel(PropData *data)
     Label *label9 = label_create();
     Label *label10 = label_create();
     Label *label11 = label_create();
+    Label *label12 = label_create();
     Edit *edit = edit_create();
     PopUp *popup1 = popup_create();
     PopUp *popup2 = popup_create();
     Button *check = button_check();
+    Button *check2 = button_check();
     cassert_no_null(data);
     label_text(label1, gui_text(TEXT_TYPE));
     label_text(label2, gui_text(TEXT_NAME));
@@ -2517,10 +2521,17 @@ static Panel *i_cell_props_panel(PropData *data)
     label_text(label8, gui_text(TEXT_BOTTOM));
     label_text(label9, gui_text(TEXT_RIGHT));
     label_text(label11, gui_text(TEXT_PROMOTE));
+    label_text(label12, gui_text(TEXT_VISIBLE));
     edit_tooltip(edit, gui_text(TIP_CELL_NAME));
     popup_tooltip(popup1, gui_text(TIP_HALIGN));
     popup_tooltip(popup2, gui_text(TIP_VALIGN));
     button_tooltip(check, gui_text(TIP_CELL_TABSTOP));
+    button_tooltip(check2, gui_text(TIP_CELL_VISIBLE));
+    layout_button(layout7, check, 0, 0);
+    layout_label(layout7, label12, 1, 0);
+    layout_button(layout7, check2, 2, 0);
+    layout_hmargin(layout7, 0, 15);
+    layout_hmargin(layout7, 1, 5);
     layout_label(layout1, label1, 0, 0);
     layout_label(layout1, label2, 0, 1);
     layout_label(layout1, label3, 0, 2);
@@ -2535,7 +2546,7 @@ static Panel *i_cell_props_panel(PropData *data)
     layout_edit(layout1, edit, 1, 1);
     layout_popup(layout1, popup1, 1, 2);
     layout_popup(layout1, popup2, 1, 3);
-    layout_button(layout1, check, 1, 4);
+    layout_layout(layout1, layout7, 1, 4);
     layout_layout(layout1, layout2, 1, 5);
     layout_layout(layout1, layout3, 1, 6);
     layout_layout(layout1, layout4, 1, 7);
@@ -2543,6 +2554,7 @@ static Panel *i_cell_props_panel(PropData *data)
     layout_layout(layout1, layout6, 1, 9);
     layout_margin4(layout1, 1, 0, 1, 0);
     layout_halign(layout1, 1, 9, ekLEFT);
+    layout_halign(layout1, 1, 4, ekLEFT);
     layout_vmargin(layout1, 0, 1);
     layout_halign(layout1, 1, 0, ekJUSTIFY);
     layout_hmargin(layout1, 0, i_LABEL_COLUMN_MARGIN);
@@ -2551,7 +2563,8 @@ static Panel *i_cell_props_panel(PropData *data)
     cell_dbind(layout_cell(layout1, 1, 1), FCell, String *, name);
     cell_dbind(layout_cell(layout1, 1, 2), FCell, halign_t, halign);
     cell_dbind(layout_cell(layout1, 1, 3), FCell, valign_t, valign);
-    cell_dbind(layout_cell(layout1, 1, 4), FCell, bool_t, tabstop);
+    cell_dbind(layout_cell(layout7, 0, 0), FCell, bool_t, tabstop);
+    cell_dbind(layout_cell(layout7, 2, 0), FCell, bool_t, visible);
     cell_dbind(layout_cell(layout1, 1, 5), FCell, real32_t, padding_top);
     cell_dbind(layout_cell(layout1, 1, 6), FCell, real32_t, padding_left);
     cell_dbind(layout_cell(layout1, 1, 7), FCell, real32_t, padding_bottom);
@@ -2559,6 +2572,7 @@ static Panel *i_cell_props_panel(PropData *data)
     layout_dbind(layout1, listener(data, i_OnCellNotify, PropData), FCell);
     panel_layout(panel, layout1);
     data->cell_layout = layout1;
+    data->tabstop_cell = layout_cell(layout7, 0, 0);
     return panel;
 }
 
@@ -2694,7 +2708,7 @@ void propedit_set(Panel *panel, DForm *form, const DSelect *sel)
         panel_visible_layout(panel, 2);
         layout_dbind_obj(data->cell_layout, cell, FCell);
 
-        cell_enabled(layout_cell(data->cell_layout, 1, 4), flayout_allow_tabstop(cell->type));
+        cell_enabled(data->tabstop_cell, flayout_allow_tabstop(cell->type));
 
         if (cell->type == ekCELL_TYPE_EMPTY)
         {

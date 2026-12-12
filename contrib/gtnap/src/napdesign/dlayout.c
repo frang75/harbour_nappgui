@@ -1255,10 +1255,14 @@ static void i_draw_layout(const DLayout *dlayout, const FLayout *flayout, const 
             bool_t issel = i_is_cell_sel(hover, dlayout, i, j);
             color_t wcolor = issel ? colors->select : colors->main;
             color_t bcolor = issel ? colors->main : colors->select;
+            celltype_t type = fcell->visible == TRUE ? fcell->type : ekCELL_TYPE_EMPTY;
+
+            if (fcell->visible == FALSE && fcell->type == ekCELL_TYPE_RADIO)
+                radio_i += 1;
 
             draw_r2df(ctx, ekSTROKE, &dcell->rect);
 
-            switch (fcell->type)
+            switch (type)
             {
             case ekCELL_TYPE_EMPTY:
                 break;

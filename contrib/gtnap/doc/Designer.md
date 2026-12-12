@@ -582,6 +582,10 @@ For each interior element of a layout (cell), a series of properties are defined
 
 - **Tabstop:** (On/Off). If `Off`, the cell will be discarded from the tablist, that is, it will not be selected when we navigate with the [TAB]/[CAPS-TAB] keyboard. By default `On`.
 
+- **Visible:** (On/Off). If `Off`, the cell content (widget or sublayout) will be hidden in the final form and in the simulation. The cell keeps its space in the layout, so the form structure does not change. In the Designer canvas it is always drawn, so that it can be edited. By default `On`.
+
+- **Promote:** Replaces the cell by a new layout, moving the cell to the left, right, top or bottom. See [Promote cells](#promote-cells).
+
 - **Top:** (padding). Inner separation between the top edge of the cell and the element (widget) (in pixels).
 
 - **Left:** (padding). Inner separation between the left edge of the cell and the element (widget) (in pixels).
