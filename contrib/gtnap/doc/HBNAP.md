@@ -23,6 +23,9 @@
     - [HBNAP_FORMS_INSERT_TEXT](#hbnap_forms_insert_text)
     - [HBNAP_FORMS_EDIT_MASK](#hbnap_forms_edit_mask)
     - [HBNAP_FORMS_GET_INT](#hbnap_forms_get_int)
+    - [HBNAP_FORMS_GET_TEXT](#hbnap_forms_get_text)
+    - [HBNAP_FORMS_VISIBLE](#hbnap_forms_visible)
+    - [HBNAP_FORMS_TOOLTIP](#hbnap_forms_tooltip)
     - [HBNAP_FORMS_EMBED](#hbnap_forms_embed)
     - [HBNAP_FORMS_BIND](#hbnap_forms_bind)
     - [HBNAP_FORMS_BIND_STORE](#hbnap_forms_bind_store)
@@ -32,6 +35,7 @@
     - [HBNAP_FORMS_TREE_BIND](#hbnap_forms_tree_bind)
     - [HBNAP_FORMS_ITEM_LIST](#hbnap_forms_item_list)
     - [HBNAP_FORMS_ONCLICK](#hbnap_forms_onclick)
+    - [HBNAP_FORMS_ONCHANGE](#hbnap_forms_onchange)
     - [HBNAP_HOTKEY](#hbnap_hotkey)
     - [HBNAP_FORMS_MAXIMIZE](#hbnap_forms_maximize)
     - [HBNAP_FORMS_SHOW](#hbnap_forms_show)
@@ -535,6 +539,48 @@ PAR2: Widget cell name.
 RET: The integer value, or -1 if error.
 ```
 
+### HBNAP_FORMS_GET_TEXT
+
+Gets the text of a widget. The widgets that respond to this function are:
+
+- Edit Box (if it has a mask, the formatted text)
+- Combo Box (the text of the edit part)
+- Text View
+
+```
+C_TEXT := HBNAP_FORMS_GET_TEXT(O_FORM, "cpf")
+
+PAR1: Form object.
+PAR2: Widget cell name.
+RET: The text in UTF-8, or "" if error.
+```
+
+### HBNAP_FORMS_VISIBLE
+
+Shows or hides the content of a cell. The cell keeps its space in the layout, so the rest of the form is not moved. Useful for error icons, warnings, etc. The initial state is the "Visible" cell property of the Designer.
+
+```
+HBNAP_FORMS_VISIBLE(O_FORM, "cpf_icon", .T.)
+
+PAR1: Form object.
+PAR2: Cell name (any cell type).
+PAR3: .T. show, .F. hide. Default .T.
+RET: .T. if the cell exists.
+```
+
+### HBNAP_FORMS_TOOLTIP
+
+Sets the tooltip of a widget (Button, Edit Box, Combo Box, PopUp, Slider, Image View, View).
+
+```
+HBNAP_FORMS_TOOLTIP(O_FORM, "cpf_icon", "Dígito verificador do CPF inválido")
+
+PAR1: Form object.
+PAR2: Widget cell name.
+PAR3: Tooltip text. "" removes the tooltip.
+RET: .T. if the widget exists and supports tooltips.
+```
+
 ### HBNAP_FORMS_EMBED
 
 Embeds (swaps) an interior panel into a form at run time.
@@ -694,6 +740,28 @@ HBNAP_FORMS_ONCLICK(O_FORM, "add_button", {|| ADD_EMPRESA(O_FORM) })
 PAR1: Form object.
 PAR2: Widget (button) cell name.
 PAR3: Code block to execute when the button is pressed.
+```
+
+### HBNAP_FORMS_ONCHANGE
+
+Sets an event handler, when the text of an Edit Box or Combo Box has been changed by the user. The event is launched when the text is committed (the control loses the focus or [RETURN] is pressed), not on each keystroke. It is not launched by `HBNAP_FORMS_SET_TEXT`.
+
+The code block receives the new text (formatted, if the control has a mask). The returned value acts as the Clipper `VALID` clause:
+
+- `.F.`: The value is not valid. The control keeps the focus.
+- `.T.` or `NIL`: The focus moves normally.
+
+```
+// Non-blocking: shows/hides an error icon
+HBNAP_FORMS_ONCHANGE(O_FORM, "cpf", {|C_TEXT| CHECK_CPF(O_FORM, C_TEXT), NIL })
+
+// Blocking (VALID): the edit keeps the focus until the CPF is correct
+HBNAP_FORMS_ONCHANGE(O_FORM, "cpf", {|C_TEXT| CPF_OK(C_TEXT) })
+
+PAR1: Form object.
+PAR2: Widget (Edit Box or Combo Box) cell name.
+PAR3: Code block {|C_TEXT| ... } to execute when the text changes.
+RET: .T. if the widget exists and is an Edit Box or Combo Box.
 ```
 
 ### HBNAP_HOTKEY

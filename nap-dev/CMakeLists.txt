@@ -68,6 +68,15 @@ foreach(lib ${HARBOUR_LIBS})
     target_link_libraries(${EXECUTABLE_NAME} ${LIB_NAME_${lib}})
 endforeach()
 
+# Regular expressions (hb_RegEx*, used by hbrtl). Harbour bundled PCRE or the system one
+# (hbmk2 does the same automatically in .hbp builds)
+find_library(LIB_NAME_hbpcre NAMES hbpcre PATHS "${HARBOUR_LIB_PATH}")
+if (LIB_NAME_hbpcre)
+    target_link_libraries(${EXECUTABLE_NAME} ${LIB_NAME_hbpcre})
+else()
+    target_link_libraries(${EXECUTABLE_NAME} "pcre")
+endif()
+
 if (${CMAKE_CXX_COMPILER_ID} STREQUAL MSVC)
     target_link_libraries(${EXECUTABLE_NAME} "winmm")
 endif()
