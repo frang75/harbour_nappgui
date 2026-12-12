@@ -430,6 +430,14 @@ void _editimp_mask(EditImp *edit, const Mask *mask)
 
 /*---------------------------------------------------------------------------*/
 
+const Mask *_editimp_get_mask(const EditImp *edit)
+{
+    cassert_no_null(edit);
+    return edit->mask;
+}
+
+/*---------------------------------------------------------------------------*/
+
 void _editimp_font(EditImp *edit, const Font *font)
 {
     cassert_no_null(edit);

@@ -23,6 +23,7 @@
     - [HBNAP_FORMS_INSERT_TEXT](#hbnap_forms_insert_text)
     - [HBNAP_FORMS_EDIT_MASK](#hbnap_forms_edit_mask)
     - [HBNAP_FORMS_GET_INT](#hbnap_forms_get_int)
+    - [HBNAP_FORMS_GET_REAL](#hbnap_forms_get_real)
     - [HBNAP_FORMS_GET_TEXT](#hbnap_forms_get_text)
     - [HBNAP_FORMS_VISIBLE](#hbnap_forms_visible)
     - [HBNAP_FORMS_TOOLTIP](#hbnap_forms_tooltip)
@@ -468,9 +469,13 @@ PAR3: Integer value
 Sets a real (floating point) value for a widget within the form. Access to the widget is done using the cell identifier. The widgets that respond to this function are:
 
 - Progress Bar (0 to 1 range)
+- Slider (0 to 1 range)
+- Edit Box and Combo Box with numeric mask (`HBNAP_MASK_NUMBER`). The mask formats the value (thousands separator, decimals, symbols). Values are handled in double precision, so large amounts keep their cents.
+- Edit Box, Combo Box (without numeric mask) and Label. The value is written with '.' as decimal separator and up to 15 significant digits, without trailing zeros (1234.5, 0.1). Use a numeric mask for local formats (1.234,50).
 
 ```
 HBNAP_FORMS_SET_REAL(O_FORM, "progress1", 0.75)
+HBNAP_FORMS_SET_REAL(O_FORM, "amount", 1234.50)   // "@E R\$ 999,999,999.99" --> "R$ 1.234,50"
 
 PAR1: Form object.
 PAR2: Widget cell name.
@@ -537,6 +542,22 @@ N_VALUE := HBNAP_FORMS_GET_INT(O_FORM, "popup_1")
 PAR1: Form object.
 PAR2: Widget cell name.
 RET: The integer value, or -1 if error.
+```
+
+### HBNAP_FORMS_GET_REAL
+
+Gets the real (floating point) value of a widget. The widgets that respond to this function are:
+
+- Slider (0 to 1 range)
+- Edit Box and Combo Box with numeric mask (`HBNAP_MASK_NUMBER`). The formatted text is converted to number by the mask ("R$ 1.234,50" --> 1234.50).
+- Edit Box and Combo Box without numeric mask. The text must be a number with '.' as decimal separator ("1234.5"). Otherwise ("1234,5", "abc") it fails.
+
+```
+N_VALUE := HBNAP_FORMS_GET_REAL(O_FORM, "amount")
+
+PAR1: Form object.
+PAR2: Widget cell name.
+RET: The real value, or 0 if error (the widget doesn't exist, has no numeric mask or the text is not a valid number).
 ```
 
 ### HBNAP_FORMS_GET_TEXT

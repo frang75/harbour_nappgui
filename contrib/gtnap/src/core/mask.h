@@ -28,6 +28,8 @@ _core_api uint32_t mask_filter(const Mask *mask, const char_t *text, const uint3
 
 _core_api bool_t mask_format(const Mask *mask, const char_t *text, char_t *dest, const uint32_t size);
 
+_core_api bool_t mask_is_number(const Mask *mask);
+
 _core_api bool_t mask_number_value(const Mask *mask, const char_t *text, real64_t *value);
 
 _core_api bool_t mask_number_format(const Mask *mask, const real64_t value, char_t *dest, const uint32_t size);

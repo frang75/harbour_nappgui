@@ -716,7 +716,7 @@ void hbnap_forms_set_int(HbNapForm *form, const char_t *cell, const int32_t valu
 
 /*---------------------------------------------------------------------------*/
 
-void hbnap_forms_set_real(HbNapForm *form, const char_t *cell, const real32_t value)
+void hbnap_forms_set_real(HbNapForm *form, const char_t *cell, const real64_t value)
 {
     cassert_no_null(form);
     nform_set_control_real(form->form, cell, value);
@@ -762,6 +762,17 @@ int32_t hbnap_forms_get_int(HbNapForm *form, const char_t *cell)
     if (nform_get_control_int(form->form, cell, &value) == TRUE)
         return value;
     return -1;
+}
+
+/*---------------------------------------------------------------------------*/
+
+real64_t hbnap_forms_get_real(HbNapForm *form, const char_t *cell)
+{
+    real64_t value = 0;
+    cassert_no_null(form);
+    if (nform_get_control_real(form->form, cell, &value) == TRUE)
+        return value;
+    return 0;
 }
 
 /*---------------------------------------------------------------------------*/
@@ -1065,7 +1076,7 @@ static void i_map_bind_to_form(NForm *form, ArrSt(HbNapBind) *binds)
             else if (HB_ITEM_TYPE(base) == HB_IT_DOUBLE)
             {
                 double value = hb_itemGetND(base);
-                nform_set_control_real(form, tc(bind->gui_id), (real32_t)value);
+                nform_set_control_real(form, tc(bind->gui_id), (real64_t)value);
             }
         }
         else if (bind->listener != NULL)
@@ -1136,7 +1147,7 @@ void hbnap_forms_bind_store(HbNapForm *form)
                 }
                 else if (HB_ITEM_TYPE(base) == HB_IT_DOUBLE)
                 {
-                    real32_t value = 0;
+                    real64_t value = 0;
                     if (nform_get_control_real(form->form, tc(bind->gui_id), &value) == TRUE)
                         hb_itemPutND(base, (double)value);
                 }

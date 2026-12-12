@@ -33,7 +33,7 @@ LOCAL V_FIELDS := { ;
     { "cep",    "CEP",             {|C| VALIDA_CEP(C) } }, ;
     { "uf",     "UF",              {|C| VALIDA_UF(C, V_UF) } }, ;
     { "phone",  "Telefone",        {|C| VALIDA_TELEFONE(C) } }, ;
-    { "amount", "Valor",           {|C| VALIDA_VALOR(C) } }, ;
+    { "amount", "Valor",           {|| VALIDA_VALOR(HBNAP_FORMS_GET_REAL(O_FORM, "amount")) } }, ;
     { "code",   "Código",          {|C| VALIDA_CODIGO(C) } } ;
 }
 
@@ -65,7 +65,8 @@ HBNAP_FORMS_SET_TEXT(O_FORM, "reg", "02/11/2024")
 HBNAP_FORMS_SET_TEXT(O_FORM, "cep", "60160-230")
 HBNAP_FORMS_SET_TEXT(O_FORM, "uf", "CE")
 HBNAP_FORMS_SET_TEXT(O_FORM, "phone", "(85) 98765-4321")
-HBNAP_FORMS_SET_TEXT(O_FORM, "amount", "1234,50")
+// Numeric masks: the value is set/get as number. The mask applies the format ("R$ 1.234,50")
+HBNAP_FORMS_SET_REAL(O_FORM, "amount", 1234.50)
 HBNAP_FORMS_SET_TEXT(O_FORM, "code", "AB12CD")
 
 // OnChange: validate the field and show/hide its error icon. Never keeps the focus
@@ -171,7 +172,7 @@ NEXT
 RETURN C_RES
 
 //
-// Field validators. Receive the field text and return the error message ("" if correct)
+// Field validators. Receive the field value (text, or number in numeric masks) and return the error message ("" if correct)
 // They don't depend on the form, so they can be reused in other forms
 //
 
@@ -279,22 +280,10 @@ ENDIF
 RETURN ""
 
 ********************************
-STAT FUNC VALIDA_VALOR(C_TEXT)
+// Receives the number (HBNAP_FORMS_GET_REAL), not the formatted text
+STAT FUNC VALIDA_VALOR(N_VALUE)
 ********************************
-// Numeric mask '@E': '.' thousands, ',' decimals --> "R$ 1.234,50"
-LOCAL C_NUM := ""
-LOCAL N_I, C_CHAR
-
-FOR N_I := 1 TO Len(C_TEXT)
-    C_CHAR := SubStr(C_TEXT, N_I, 1)
-    IF IsDigit(C_CHAR) .OR. C_CHAR == "-"
-        C_NUM += C_CHAR
-    ELSEIF C_CHAR == ","
-        C_NUM += "."
-    ENDIF
-NEXT
-
-IF Val(C_NUM) <= 0
+IF N_VALUE <= 0
     RETURN "O valor deve ser maior que zero"
 ENDIF
 RETURN ""

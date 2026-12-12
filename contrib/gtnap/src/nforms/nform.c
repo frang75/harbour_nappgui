@@ -22,6 +22,7 @@
 #include <gui/window.h>
 #include <geom2d/r2d.h>
 #include <core/heap.h>
+#include <core/mask.h>
 #include <core/strings.h>
 #include <core/stream.h>
 #include <sewer/bmath.h>
@@ -243,7 +244,26 @@ void nform_set_control_int(NForm *form, const char_t *cell_name, const int32_t v
 
 /*---------------------------------------------------------------------------*/
 
-void nform_set_control_real(NForm *form, const char_t *cell_name, const real32_t value)
+static const Mask *i_number_mask(GuiControl *control, Edit **edit, Combo **combo)
+{
+    const Mask *mask = NULL;
+    cassert_no_null(edit);
+    cassert_no_null(combo);
+    *edit = guicontrol_edit(control);
+    *combo = guicontrol_combo(control);
+    if (*edit != NULL)
+        mask = edit_get_mask(*edit);
+    else if (*combo != NULL)
+        mask = combo_get_mask(*combo);
+
+    if (mask != NULL && mask_is_number(mask) == TRUE)
+        return mask;
+    return NULL;
+}
+
+/*---------------------------------------------------------------------------*/
+
+void nform_set_control_real(NForm *form, const char_t *cell_name, const real64_t value)
 {
     GuiControl *control = NULL;
     cassert_no_null(form);
@@ -254,15 +274,41 @@ void nform_set_control_real(NForm *form, const char_t *cell_name, const real32_t
     {
         Slider *slider = guicontrol_slider(control);
         Progress *progress = guicontrol_progress(control);
+        Label *label = guicontrol_label(control);
+        Edit *edit = NULL;
+        Combo *combo = NULL;
+        const Mask *mask = i_number_mask(control, &edit, &combo);
         if (slider != NULL)
         {
-            real32_t cvalue = bmath_clampf(value, 0, 1);
+            real32_t cvalue = bmath_clampf((real32_t)value, 0, 1);
             slider_value(slider, cvalue);
         }
         else if (progress != NULL)
         {
-            real32_t cvalue = bmath_clampf(value, 0, 1);
+            real32_t cvalue = bmath_clampf((real32_t)value, 0, 1);
             progress_value(progress, cvalue);
+        }
+        else if (label != NULL || edit != NULL || combo != NULL)
+        {
+            char_t text[256];
+            bool_t ok = TRUE;
+
+            /* Numeric mask: the mask knows the format (separators, decimals, symbols) */
+            if (mask != NULL)
+                ok = mask_number_format(mask, value, text, sizeof(text));
+            /* No mask: '.' decimal separator, 15 significant digits (real64_t precision) */
+            else
+                bstd_sprintf(text, sizeof(text), "%.15g", value);
+
+            if (ok == TRUE)
+            {
+                if (label != NULL)
+                    label_text(label, text);
+                else if (edit != NULL)
+                    edit_text(edit, text);
+                else
+                    combo_text(combo, text);
+            }
         }
     }
 }
@@ -460,7 +506,7 @@ bool_t nform_get_control_int(const NForm *form, const char_t *cell_name, int32_t
 
 /*---------------------------------------------------------------------------*/
 
-bool_t nform_get_control_real(const NForm *form, const char_t *cell_name, real32_t *value)
+bool_t nform_get_control_real(const NForm *form, const char_t *cell_name, real64_t *value)
 {
     GuiControl *control = NULL;
     cassert_no_null(form);
@@ -472,14 +518,38 @@ bool_t nform_get_control_real(const NForm *form, const char_t *cell_name, real32
     {
         Slider *slider = guicontrol_slider(control);
         Progress *progress = guicontrol_progress(control);
+        Edit *edit = NULL;
+        Combo *combo = NULL;
+        const Mask *mask = i_number_mask(control, &edit, &combo);
         if (slider != NULL)
         {
-            *value = slider_get_value(slider);
+            *value = (real64_t)slider_get_value(slider);
             return TRUE;
         }
         else if (progress != NULL)
         {
-            *value = .5f;
+            *value = .5;
+        }
+        else if (edit != NULL || combo != NULL)
+        {
+            const char_t *text = edit != NULL ? edit_get_text(edit) : combo_get_text(combo, UINT32_MAX);
+
+            /* Numeric mask: the mask knows the format (separators, decimals, symbols) */
+            if (mask != NULL)
+            {
+                return mask_number_value(mask, text, value);
+            }
+            /* No mask: '.' decimal separator */
+            else
+            {
+                bool_t error = FALSE;
+                real64_t rvalue = str_to_r64(text, &error);
+                if (error == FALSE)
+                {
+                    *value = rvalue;
+                    return TRUE;
+                }
+            }
         }
     }
 

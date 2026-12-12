@@ -93,7 +93,7 @@ HB_FUNC(HBNAP_FORMS_SET_REAL)
 {
     HbNapForm *form = cast(hb_parptr(1), HbNapForm);
     const char_t *cell = hb_parcx(2);
-    real32_t value = (real32_t)hb_parnd(3);
+    real64_t value = (real64_t)hb_parnd(3);
     hbnap_forms_set_real(form, cell, value);
 }
 
@@ -127,6 +127,16 @@ HB_FUNC(HBNAP_FORMS_GET_INT)
     const char_t *cell = hb_parcx(2);
     int32_t value = hbnap_forms_get_int(form, cell);
     hb_retni(value);
+}
+
+/*---------------------------------------------------------------------------*/
+
+HB_FUNC(HBNAP_FORMS_GET_REAL)
+{
+    HbNapForm *form = cast(hb_parptr(1), HbNapForm);
+    const char_t *cell = hb_parcx(2);
+    real64_t value = hbnap_forms_get_real(form, cell);
+    hb_retnd((double)value);
 }
 
 /*---------------------------------------------------------------------------*/
