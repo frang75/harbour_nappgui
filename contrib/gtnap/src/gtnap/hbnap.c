@@ -34,6 +34,7 @@
 #include <geom2d/t2d.h>
 #include <geom2d/v2d.h>
 #include <core/arrst.h>
+#include <core/mask.h>
 #include <core/arrpt.h>
 #include <core/event.h>
 #include <core/heap.h>
@@ -727,6 +728,29 @@ void hbnap_forms_insert_text(HbNapForm *form, const char_t *cell, const char_t *
 {
     cassert_no_null(form);
     nform_add_control_str(form->form, cell, text);
+}
+
+/*---------------------------------------------------------------------------*/
+
+bool_t hbnap_forms_edit_mask(HbNapForm *form, const char_t *cell, const char_t *picture, const uint32_t type)
+{
+    Mask *mask = NULL;
+    bool_t ok = FALSE;
+    cassert_no_null(form);
+
+    /* Empty picture removes the mask */
+    if (str_empty_c(picture) == FALSE)
+    {
+        if (type == HBNAP_MASK_NUMBER)
+            mask = mask_number(picture);
+        else
+            mask = mask_picture(picture, '_');
+    }
+
+    /* The control keeps its own copy of the mask */
+    ok = nform_set_control_mask(form->form, cell, mask);
+    ptr_destopt(mask_destroy, &mask, Mask);
+    return ok;
 }
 
 /*---------------------------------------------------------------------------*/

@@ -21,6 +21,7 @@
     - [HBNAP_FORMS_SET_INT](#hbnap_forms_set_int)
     - [HBNAP_FORMS_SET_REAL](#hbnap_forms_set_real)
     - [HBNAP_FORMS_INSERT_TEXT](#hbnap_forms_insert_text)
+    - [HBNAP_FORMS_EDIT_MASK](#hbnap_forms_edit_mask)
     - [HBNAP_FORMS_GET_INT](#hbnap_forms_get_int)
     - [HBNAP_FORMS_EMBED](#hbnap_forms_embed)
     - [HBNAP_FORMS_BIND](#hbnap_forms_bind)
@@ -484,6 +485,36 @@ HBNAP_FORMS_INSERT_TEXT(O_FORM, "textview", "And this text will be added at the 
 PAR1: Form object.
 PAR2: Widget cell name.
 PAR3: Text string in UTF8.
+```
+
+### HBNAP_FORMS_EDIT_MASK
+
+Assigns an edit mask, based on the Clipper PICTURE language, to a widget within the form. Access to the widget is done using the cell identifier. The widgets that respond to this function are:
+
+- Edit Box (single line, without password mode)
+- Combo Box (the mask applies to the edit part)
+
+There are two types of masks:
+
+- `HBNAP_MASK_PICTURE`: Positional mask. `9` digit, `#` digit/sign/space (optional), `A` letter, `N` letter or digit, `X` any character, `!` any character converted to uppercase, `\` escape. Any other character is a literal. The `@!` function converts all text to uppercase. Empty positions are shown with `_`.
+- `HBNAP_MASK_NUMBER`: Numeric mask. `9` or `#` digit, `.` decimal point, `,` thousands separator, `$` or `*` fill characters. Functions: `@E` European format, `@Z` blank if zero, `@(` negatives in parentheses, `@C` " CR" after positives, `@X` " DB" after negatives, `@U` unsigned. Use `\$` for a literal dollar sign.
+
+The mask only controls the format of the text. The semantic validation (valid date, ranges, etc) is the responsibility of the application. Text set with `HBNAP_FORMS_SET_TEXT` is fitted into the mask. In a Combo Box, the list items should already have the mask format.
+
+```
+HBNAP_FORMS_EDIT_MASK(O_FORM, "cpf", "999.999.999-99", HBNAP_MASK_PICTURE)
+HBNAP_FORMS_EDIT_MASK(O_FORM, "uf", "@! AA", HBNAP_MASK_PICTURE)
+HBNAP_FORMS_EDIT_MASK(O_FORM, "amount", "@E R\$ 999,999,999.99", HBNAP_MASK_NUMBER)
+
+PAR1: Form object.
+PAR2: Widget cell name.
+PAR3: PICTURE string (in UTF8). An empty string removes the mask.
+PAR4: Mask type (in hbnap.ch). HBNAP_MASK_PICTURE (default) or HBNAP_MASK_NUMBER.
+RET: .T. if the mask has been assigned, .F. if the widget does not support masks.
+
+# Mask types (in hbnap.ch)
+#define HBNAP_MASK_PICTURE              1
+#define HBNAP_MASK_NUMBER               2
 ```
 
 ### HBNAP_FORMS_GET_INT

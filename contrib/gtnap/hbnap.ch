@@ -11,6 +11,10 @@
 #define HBNAP_CLOSED_BY_RETURN          2
 #define HBNAP_CLOSED_BY_BUTTON          3
 
+/* Mask types, for HBNAP_FORMS_EDIT_MASK() */
+#define HBNAP_MASK_PICTURE              1
+#define HBNAP_MASK_NUMBER               2
+
 /* Alignment values */
 #define HBNAP_LEFT                      1
 #define HBNAP_CENTER                    2

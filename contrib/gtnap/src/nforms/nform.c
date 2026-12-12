@@ -266,6 +266,35 @@ void nform_set_control_real(NForm *form, const char_t *cell_name, const real32_t
 
 /*---------------------------------------------------------------------------*/
 
+bool_t nform_set_control_mask(NForm *form, const char_t *cell_name, const Mask *mask)
+{
+    GuiControl *control = NULL;
+    cassert_no_null(form);
+    cassert_no_null(form->fform);
+    cassert_no_null(form->glayout);
+    control = flayout_search_gui_control(form->fform->layout, form->glayout, cell_name);
+    if (control != NULL)
+    {
+        Edit *edit = guicontrol_edit(control);
+        Combo *combo = guicontrol_combo(control);
+
+        if (edit != NULL)
+        {
+            edit_mask(edit, mask);
+            return TRUE;
+        }
+        else if (combo != NULL)
+        {
+            combo_mask(combo, mask);
+            return TRUE;
+        }
+    }
+
+    return FALSE;
+}
+
+/*---------------------------------------------------------------------------*/
+
 void nform_clear_control_list(NForm *form, const char_t *cell_name)
 {
     GuiControl *control = NULL;

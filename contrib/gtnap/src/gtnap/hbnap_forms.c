@@ -4,6 +4,7 @@
 
 #include "hbnap.h"
 #include "gtnap.inl"
+#include "hbnap.ch"
 
 /*---------------------------------------------------------------------------*/
 
@@ -104,6 +105,18 @@ HB_FUNC(HBNAP_FORMS_INSERT_TEXT)
     const char_t *cell = hb_parcx(2);
     const char_t *text = hb_parcx(3);
     hbnap_forms_insert_text(form, cell, text);
+}
+
+/*---------------------------------------------------------------------------*/
+
+HB_FUNC(HBNAP_FORMS_EDIT_MASK)
+{
+    HbNapForm *form = cast(hb_parptr(1), HbNapForm);
+    const char_t *cell = hb_parcx(2);
+    const char_t *picture = hb_parcx(3);
+    uint32_t type = HB_ISNUM(4) ? (uint32_t)hb_parni(4) : HBNAP_MASK_PICTURE;
+    bool_t ok = hbnap_forms_edit_mask(form, cell, picture, type);
+    hb_retl(ok);
 }
 
 /*---------------------------------------------------------------------------*/
