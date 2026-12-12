@@ -13,6 +13,7 @@
 * [Radio groups](#radio-groups)
 * [Select, Cut, Copy, Paste, Delete](#select-cut-copy-paste-delete)
 * [Undo, Redo](#undo-redo)
+* [Duplicate forms](#duplicate-forms)
 * [Save, Export](#save-export)
 * [Resizable Forms](#resizable-forms)
 * [Property editor list](#property-full-list)
@@ -420,6 +421,10 @@ Each editing operation performed on a form is stored in an undo stack. We can re
 > **Important:** Each form manages its own Undo/Redo stack. We can change the form in the editor, go back to the original form and perform Undo/Redo.
 
 > **Important:** The moment we edit any property from the editor, we will lose the Redo stack. We will only be able to perform Undo operations.
+
+## Duplicate forms
+
+Press `[Duplicate form]` in the toolbar (or `File->Duplicate form`) to create a copy of the active form. The new form is named `<name>_copy` and is added at the end of the _Forms list_, with the same content and description as the original, including any unsaved changes. The copy is not written to disk until we use `Save all forms`. If a form called `<name>_copy` already exists, the next free name will be used: `<name>_copy2`, `<name>_copy3`, ... The option is disabled when there is no active form.
 
 ## Save, Export
 

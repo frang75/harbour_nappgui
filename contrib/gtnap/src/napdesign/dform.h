@@ -6,6 +6,8 @@ DForm *dform_empty(Designer *app);
 
 DForm *dform_read(Stream *stm, Designer *app);
 
+DForm *dform_copy(const DForm *form);
+
 void dform_destroy(DForm **form);
 
 void dform_write(Stream *stm, DForm *form);

@@ -203,6 +203,7 @@ TOOLBAR_OPEN        Open forms folder
 TOOLBAR_SAVE        Save all forms
 TOOLBAR_NEW         Add new form
 TOOLBAR_NEW_FORM    New form
+TOOLBAR_DUPLICATE   Duplicate form
 TOOLBAR_PROPS       Form properties
 TOOLBAR_SIMULATE    Simulate form
 TOOLBAR_RESIZABLE   Simulate resizable form

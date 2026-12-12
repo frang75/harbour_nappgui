@@ -287,6 +287,23 @@ DForm *dform_read(Stream *stm, Designer *app)
 
 /*---------------------------------------------------------------------------*/
 
+DForm *dform_copy(const DForm *form)
+{
+    FForm *fform = NULL;
+    DForm *cform = NULL;
+    cassert_no_null(form);
+    fform = dbind_copy(form->fform, FForm);
+    cform = i_dform(form->app, &fform);
+    cassert_no_null(cform->fform->layout);
+    cform->cell_id = form->cell_id;
+    cform->layout_id = form->layout_id;
+    cform->need_save = TRUE;
+    i_undo_add_frame(cform);
+    return cform;
+}
+
+/*---------------------------------------------------------------------------*/
+
 void dform_destroy(DForm **form)
 {
     cassert_no_null(form);
