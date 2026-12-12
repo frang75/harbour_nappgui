@@ -756,7 +756,7 @@ static void i_OnRedoClick(Designer *app, Event *e)
 
 static Layout *i_tools_layout(Designer *app)
 {
-    Layout *layout = layout_create(15, 1);
+    Layout *layout = layout_create(19, 1);
     Button *button1 = button_flat();
     Button *button2 = button_flat();
     Button *button3 = button_flat();
@@ -771,6 +771,10 @@ static Layout *i_tools_layout(Designer *app)
     Button *button11 = button_flat();
     Button *button12 = button_flat();
     Button *button13 = button_flat();
+    Line *line1 = line_vertical();
+    Line *line2 = line_vertical();
+    Line *line3 = line_vertical();
+    Line *line4 = line_vertical();
     cassert_no_null(app);
     button_image(button1, cast_const(OPEN_PNG, Image));
     button_image(button2, cast_const(SAVE_PNG, Image));
@@ -849,19 +853,23 @@ static Layout *i_tools_layout(Designer *app)
     layout_button(layout, button4, 4, 0);
     layout_button(layout, button5, 5, 0);
     layout_button(layout, button6, 6, 0);
-    layout_button(layout, button7, 7, 0);
-    layout_button(layout, button8, 8, 0);
-    layout_button(layout, button9, 9, 0);
-    layout_button(layout, button10, 10, 0);
-    layout_button(layout, button11, 11, 0);
-    layout_button(layout, button12, 12, 0);
-    layout_button(layout, button13, 13, 0);
+    layout_button(layout, button7, 8, 0);
+    layout_button(layout, button8, 10, 0);
+    layout_button(layout, button9, 12, 0);
+    layout_button(layout, button10, 13, 0);
+    layout_button(layout, button11, 14, 0);
+    layout_button(layout, button12, 16, 0);
+    layout_button(layout, button13, 17, 0);
     layout_margin4(layout, 0, 0, 0, 10);
-    layout_hexpand(layout, 14);
-    layout_hmargin(layout, 6, 15);
-    layout_hmargin(layout, 7, 15);
-    layout_hmargin(layout, 8, 15);
-    layout_hmargin(layout, 11, 15);
+    line_length(line1, 24);
+    line_length(line2, 24);
+    line_length(line3, 24);
+    line_length(line4, 24);
+    layout_line(layout, line1, 7, 0);
+    layout_line(layout, line2, 9, 0);
+    layout_line(layout, line3, 11, 0);
+    layout_line(layout, line4, 15, 0);
+    layout_hexpand(layout, 18);
     app->open_form_cell = layout_cell(layout, 0, 0);
     app->save_form_cell = layout_cell(layout, 1, 0);
     app->add_form_cell = layout_cell(layout, 2, 0);
@@ -869,13 +877,13 @@ static Layout *i_tools_layout(Designer *app)
     app->rename_form_cell = layout_cell(layout, 4, 0);
     app->run_form_cell = layout_cell(layout, 5, 0);
     app->resize_form_cell = layout_cell(layout, 6, 0);
-    app->skeleton_form_cell = layout_cell(layout, 7, 0);
-    app->remove_form_cell = layout_cell(layout, 8, 0);
-    app->cut_cell = layout_cell(layout, 9, 0);
-    app->copy_cell = layout_cell(layout, 10, 0);
-    app->paste_cell = layout_cell(layout, 11, 0);
-    app->undo_cell = layout_cell(layout, 12, 0);
-    app->redo_cell = layout_cell(layout, 13, 0);
+    app->skeleton_form_cell = layout_cell(layout, 8, 0);
+    app->remove_form_cell = layout_cell(layout, 10, 0);
+    app->cut_cell = layout_cell(layout, 12, 0);
+    app->copy_cell = layout_cell(layout, 13, 0);
+    app->paste_cell = layout_cell(layout, 14, 0);
+    app->undo_cell = layout_cell(layout, 16, 0);
+    app->redo_cell = layout_cell(layout, 17, 0);
     return layout;
 }
 
