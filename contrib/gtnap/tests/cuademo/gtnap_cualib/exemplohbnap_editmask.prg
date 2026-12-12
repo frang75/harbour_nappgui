@@ -80,6 +80,9 @@ VALIDA_FORM(O_FORM, V_FIELDS)
 HBNAP_FORMS_ONCLICK(O_FORM, "salvar_button", {|| SALVAR(O_FORM, V_FIELDS) })
 HBNAP_FORMS_ONCLICK(O_FORM, "salvar_tool", {|| SALVAR(O_FORM, V_FIELDS) })
 
+// Cut: clear all fields
+HBNAP_FORMS_ONCLICK(O_FORM, "cortar_tool", {|| LIMPAR(O_FORM, V_FIELDS) })
+
 HBNAP_FORMS_MODAL(O_FORM, O_PARENT_FORM)
 HBNAP_FORMS_DESTROY(O_FORM)
 RETURN
@@ -137,6 +140,19 @@ ELSE
     NEXT
     INFO_MESSAGE_BOX(C_TEXT, O_FORM)
 ENDIF
+RETURN NIL
+
+********************************
+// Clears all fields and hides the error icons
+// (an empty form is not validated until the user edits or saves)
+STAT FUNC LIMPAR(O_FORM, V_FIELDS)
+********************************
+LOCAL N_I
+
+FOR N_I := 1 TO Len(V_FIELDS)
+    HBNAP_FORMS_SET_TEXT(O_FORM, V_FIELDS[N_I][FLD_CELL], "")
+    HBNAP_FORMS_VISIBLE(O_FORM, V_FIELDS[N_I][FLD_CELL] + "_icon", .F.)
+NEXT
 RETURN NIL
 
 ********************************

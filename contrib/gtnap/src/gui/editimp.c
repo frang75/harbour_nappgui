@@ -401,6 +401,8 @@ void _editimp_text(EditImp *edit, const char_t *text)
         edit->func_set_text(edit->ositem, text);
     }
 
+    /* New text from code: the cached caret position belongs to the previous text */
+    edit->cpos = 0;
     i_update_view(edit);
 }
 
