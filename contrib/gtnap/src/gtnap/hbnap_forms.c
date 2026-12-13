@@ -79,6 +79,17 @@ HB_FUNC(HBNAP_FORMS_SET_TEXT)
 
 /*---------------------------------------------------------------------------*/
 
+HB_FUNC(HBNAP_FORMS_SET_BOOL)
+{
+    HbNapForm *form = cast(hb_parptr(1), HbNapForm);
+    const char_t *cell = hb_parcx(2);
+    bool_t value = (bool_t)hb_parl(3);
+    bool_t ok = hbnap_forms_set_bool(form, cell, value);
+    hb_retl(ok);
+}
+
+/*---------------------------------------------------------------------------*/
+
 HB_FUNC(HBNAP_FORMS_SET_INT)
 {
     HbNapForm *form = cast(hb_parptr(1), HbNapForm);
@@ -128,6 +139,16 @@ HB_FUNC(HBNAP_FORMS_EDIT_MASK)
     uint32_t type = HB_ISNUM(4) ? (uint32_t)hb_parni(4) : HBNAP_MASK_PICTURE;
     bool_t ok = hbnap_forms_edit_mask(form, cell, picture, type);
     hb_retl(ok);
+}
+
+/*---------------------------------------------------------------------------*/
+
+HB_FUNC(HBNAP_FORMS_GET_BOOL)
+{
+    HbNapForm *form = cast(hb_parptr(1), HbNapForm);
+    const char_t *cell = hb_parcx(2);
+    bool_t value = hbnap_forms_get_bool(form, cell);
+    hb_retl(value);
 }
 
 /*---------------------------------------------------------------------------*/

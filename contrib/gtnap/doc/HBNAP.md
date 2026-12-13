@@ -18,11 +18,13 @@
     - [HBNAP_FORMS_DESTROY](#hbnap_forms_destroy)
     - [HBNAP_FORMS_TITLE](#hbnap_forms_title)
     - [HBNAP_FORMS_SET_TEXT](#hbnap_forms_set_text)
+    - [HBNAP_FORMS_SET_BOOL](#hbnap_forms_set_bool)
     - [HBNAP_FORMS_SET_INT](#hbnap_forms_set_int)
     - [HBNAP_FORMS_SET_REAL](#hbnap_forms_set_real)
     - [HBNAP_FORMS_SET_DATE](#hbnap_forms_set_date)
     - [HBNAP_FORMS_INSERT_TEXT](#hbnap_forms_insert_text)
     - [HBNAP_FORMS_EDIT_MASK](#hbnap_forms_edit_mask)
+    - [HBNAP_FORMS_GET_BOOL](#hbnap_forms_get_bool)
     - [HBNAP_FORMS_GET_INT](#hbnap_forms_get_int)
     - [HBNAP_FORMS_GET_REAL](#hbnap_forms_get_real)
     - [HBNAP_FORMS_GET_DATE](#hbnap_forms_get_date)
@@ -475,6 +477,21 @@ PAR2: Widget cell name.
 PAR3: Text string in UTF8.
 ```
 
+### HBNAP_FORMS_SET_BOOL
+
+Sets a logical value for a widget within the form. The widgets that respond to this function are:
+
+- Check Box and Radio Button (.T. checked, .F. unchecked)
+
+```
+HBNAP_FORMS_SET_BOOL(O_FORM, "active_check", .T.)
+
+PAR1: Form object.
+PAR2: Widget cell name.
+PAR3: Logical value.
+RET: .T. if the widget supports logical values.
+```
+
 ### HBNAP_FORMS_SET_INT
 
 Sets a integer value for a widget within the form. Access to the widget is done using the cell identifier. The widgets that respond to this function are:
@@ -577,6 +594,20 @@ RET: .T. if the mask has been assigned, .F. if the widget does not support masks
 #define HBNAP_MASK_PICTURE              1
 #define HBNAP_MASK_NUMBER               2
 #define HBNAP_MASK_DATE                 3
+```
+
+### HBNAP_FORMS_GET_BOOL
+
+Gets the logical value of a widget. The widgets that respond to this function are:
+
+- Check Box and Radio Button (.T. checked)
+
+```
+L_ACTIVE := HBNAP_FORMS_GET_BOOL(O_FORM, "active_check")
+
+PAR1: Form object.
+PAR2: Widget cell name.
+RET: The logical value, or .F. if the widget doesn't support logical values.
 ```
 
 ### HBNAP_FORMS_GET_INT

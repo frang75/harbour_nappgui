@@ -748,6 +748,14 @@ void hbnap_forms_set_text(HbNapForm *form, const char_t *cell, const char_t *tex
 
 /*---------------------------------------------------------------------------*/
 
+bool_t hbnap_forms_set_bool(HbNapForm *form, const char_t *cell, const bool_t value)
+{
+    cassert_no_null(form);
+    return nform_set_control_bool(form->form, cell, value);
+}
+
+/*---------------------------------------------------------------------------*/
+
 void hbnap_forms_set_int(HbNapForm *form, const char_t *cell, const int64_t value)
 {
     cassert_no_null(form);
@@ -882,6 +890,17 @@ bool_t hbnap_forms_edit_mask(HbNapForm *form, const char_t *cell, const char_t *
     ok = nform_set_control_mask(form->form, cell, mask);
     ptr_destopt(mask_destroy, &mask, Mask);
     return ok;
+}
+
+/*---------------------------------------------------------------------------*/
+
+bool_t hbnap_forms_get_bool(HbNapForm *form, const char_t *cell)
+{
+    bool_t value = FALSE;
+    cassert_no_null(form);
+    if (nform_get_control_bool(form->form, cell, &value) == TRUE)
+        return value;
+    return FALSE;
 }
 
 /*---------------------------------------------------------------------------*/
