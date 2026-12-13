@@ -74,6 +74,10 @@ extern bool_t hbnap_forms_OnChange(HbNapForm *form, const char_t *cell, HB_ITEM 
 
 extern void hbnap_hotkey(HbNapForm *form, const int key, const int modifiers, HB_ITEM *hotkey_block);
 
+extern bool_t hbnap_forms_OnKey(HbNapForm *form, const char_t *cell, const int key, const int modifiers, HB_ITEM *key_block);
+
+extern void hbnap_forms_origin(HbNapForm *form, const real32_t x, const real32_t y);
+
 extern void hbnap_forms_maximize(HbNapForm *form);
 
 extern void hbnap_forms_show(HbNapForm *form, HB_ITEM *onclose_block);

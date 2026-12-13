@@ -38,7 +38,9 @@
     - [HBNAP_FORMS_ONCLICK](#hbnap_forms_onclick)
     - [HBNAP_FORMS_ONCHANGE](#hbnap_forms_onchange)
     - [HBNAP_HOTKEY](#hbnap_hotkey)
+    - [HBNAP_FORMS_ONKEY](#hbnap_forms_onkey)
     - [HBNAP_FORMS_MAXIMIZE](#hbnap_forms_maximize)
+    - [HBNAP_FORMS_ORIGIN](#hbnap_forms_origin)
     - [HBNAP_FORMS_SHOW](#hbnap_forms_show)
     - [HBNAP_FORMS_MODAL](#hbnap_forms_modal)
     - [HBNAP_FORMS_MODAL_GTNAP](#hbnap_forms_modal_gtnap)
@@ -426,6 +428,7 @@ HBNAP_FORMS_RESIZABLE       The form will be resizable. Will be ignored if HBNAP
 HBNAP_FORMS_CLOSE_ON_ESC    The form can be closed with [ESC] key. Will be ignored if HBNAP_FORMS_EMBEDDED_PANEL is set.
 HBNAP_FORMS_CLOSE_ON_RETURN The form can be closed with [RETURN] key. Will be ignored if HBNAP_FORMS_EMBEDDED_PANEL is set.
 HBNAP_FORMS_EMBEDDED_PANEL  The form is an inner panel (embedded), not a top-level window.
+HBNAP_FORMS_POPUP           The form has no title bar (only border), like a drop-down. Its position is not stored. Use HBNAP_FORMS_ORIGIN() to place it.
 ```
 
 ### HBNAP_FORMS_DESTROY
@@ -840,6 +843,29 @@ PAR4: Code block to execute when the hotkey is pressed.
 
 > **Note on priority:** if the form was loaded with `HBNAP_FORMS_CLOSE_ON_ESC`/`HBNAP_FORMS_CLOSE_ON_RETURN` (see [HBNAP_FORMS_LOAD](#hbnap_forms_load)), or has a default button, that behavior always takes priority over a hotkey registered for `HBNAP_KEY_ESC`/`HBNAP_KEY_RETURN` on the same form - the hotkey will never fire for that key, since the window already consumes it first.
 
+> **Note:** a `HBNAP_FORMS_ONKEY()` with the same key and modifiers takes priority over the hotkey when its widget has the focus.
+
+### HBNAP_FORMS_ONKEY
+
+Registers a keyboard shortcut tied to a widget: the code block is executed only when the widget has the focus. When the widget doesn't have the focus, the key keeps its normal behavior (or launches the `HBNAP_HOTKEY()` with the same key). Unlike `HBNAP_HOTKEY()`, the arrows are allowed.
+
+The returned value of the code block indicates if the key has been processed:
+
+- `.T.` or `NIL`: The key has been processed.
+- `.F.`: The key has not been processed and continues to the widget (e.g. the [DOWN] of a Combo Box).
+
+```
+// [DOWN] in a date edit: opens a calendar
+HBNAP_FORMS_ONKEY(O_FORM, "birth", HBNAP_KEY_DOWN, 0, {|| SELECT_DATE(O_FORM, "birth") })
+
+PAR1: Form object.
+PAR2: Widget cell name.
+PAR3: Key code (hbnap.ch). The same keys as HBNAP_HOTKEY(), plus HBNAP_KEY_UP, HBNAP_KEY_DOWN, HBNAP_KEY_LEFT and HBNAP_KEY_RIGHT.
+PAR4: hb_bitOr() of modifiers, or 0 for none: HBNAP_MOD_SHIFT, HBNAP_MOD_CONTROL, HBNAP_MOD_ALT
+PAR5: Code block to execute when the key is pressed.
+RET: .T. if the shortcut has been registered (the widget exists and the key is supported).
+```
+
 ### HBNAP_FORMS_MAXIMIZE
 
 Maximizes a form so that it fills the entire screen area. It is only applicable to those forms created with the `HBNAP_FORMS_RESIZABLE` flag. If the form is not already visible, it will be displayed maximized when activated.
@@ -848,6 +874,21 @@ Maximizes a form so that it fills the entire screen area. It is only applicable 
 HBNAP_FORMS_MAXIMIZE(O_MAINWINDOW)
 
 PAR1: Form object.
+```
+
+### HBNAP_FORMS_ORIGIN
+
+Sets the position of a form (top-left corner, in screen coordinates) for the next `HBNAP_FORMS_SHOW()` or `HBNAP_FORMS_MODAL()`. It takes priority over the position stored from previous executions. Useful with `HBNAP_FORMS_POPUP` forms and `HBNAP_FORMS_CONTROL_FRAME()`, to place a drop-down just under a widget.
+
+```
+LOCAL V_FRAME := HBNAP_FORMS_CONTROL_FRAME(O_FORM, "birth")
+LOCAL O_POPUP := HBNAP_FORMS_LOAD(DIRET_FORMS() + "DateView.nfm", DIRET_FORMS(), hb_bitOr(HBNAP_FORMS_POPUP, HBNAP_FORMS_CLOSE_ON_ESC, HBNAP_FORMS_CLOSE_ON_RETURN))
+HBNAP_FORMS_ORIGIN(O_POPUP, V_FRAME[1], V_FRAME[2] + V_FRAME[4])
+HBNAP_FORMS_MODAL(O_POPUP, O_FORM)
+
+PAR1: Form object.
+PAR2: X coordinate (screen).
+PAR3: Y coordinate (screen).
 ```
 
 ### HBNAP_FORMS_SHOW

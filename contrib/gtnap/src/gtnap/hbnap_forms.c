@@ -283,6 +283,19 @@ HB_FUNC(HBNAP_HOTKEY)
 
 /*---------------------------------------------------------------------------*/
 
+HB_FUNC(HBNAP_FORMS_ONKEY)
+{
+    HbNapForm *form = cast(hb_parptr(1), HbNapForm);
+    const char_t *cell = hb_parcx(2);
+    int key = hb_parni(3);
+    int modifiers = hb_parni(4);
+    HB_ITEM *block = hb_param(5, HB_IT_BLOCK);
+    bool_t ok = hbnap_forms_OnKey(form, cell, key, modifiers, block);
+    hb_retl(ok);
+}
+
+/*---------------------------------------------------------------------------*/
+
 HB_FUNC(HBNAP_FORMS_MAXIMIZE)
 {
     HbNapForm *form = cast(hb_parptr(1), HbNapForm);
@@ -296,6 +309,16 @@ HB_FUNC(HBNAP_FORMS_SHOW)
     HbNapForm *form = cast(hb_parptr(1), HbNapForm);
     HB_ITEM *onclose_block = hb_param(2, HB_IT_BLOCK);
     hbnap_forms_show(form, onclose_block);
+}
+
+/*---------------------------------------------------------------------------*/
+
+HB_FUNC(HBNAP_FORMS_ORIGIN)
+{
+    HbNapForm *form = cast(hb_parptr(1), HbNapForm);
+    real32_t x = (real32_t)hb_parnd(2);
+    real32_t y = (real32_t)hb_parnd(3);
+    hbnap_forms_origin(form, x, y);
 }
 
 /*---------------------------------------------------------------------------*/

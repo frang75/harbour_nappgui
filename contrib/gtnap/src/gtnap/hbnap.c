@@ -62,6 +62,7 @@
 typedef struct _hbnap_callback_t HbNapCallback;
 typedef struct _hbnap_update_t HbNapUpdate;
 typedef struct _hbnap_bind_t HbNapBind;
+typedef struct _hbnap_key_t HbNapKey;
 typedef struct _hbnap_fcolumn_t HbNapFColumn;
 typedef struct _hbnap_fnode_t HbNapFNode;
 typedef struct _hbnap_fbdconn_t HbNapFDBConn;
@@ -126,6 +127,15 @@ struct _hbnap_farea2_t
     HB_ULONG cache_recno;
 };
 
+/* Keyboard shortcut. control == NULL: whole window (HBNAP_HOTKEY), otherwise only when the control has the focus (HBNAP_FORMS_ONKEY) */
+struct _hbnap_key_t
+{
+    vkey_t key;
+    uint32_t modifiers;
+    GuiControl *control;
+    HB_ITEM *block;
+};
+
 struct _hbnap_form_t
 {
     NForm *form;
@@ -136,7 +146,11 @@ struct _hbnap_form_t
     HbNapFDBConn *dbconn;
     HB_ITEM *OnClose_block;
     bool_t is_resizable;
+    bool_t is_popup;
+    bool_t has_origin;
+    V2Df origin;
     ArrSt(HbNapBind) *binds;
+    ArrSt(HbNapKey) *keys;
     ArrPt(HbNapCallback) *callbacks;
 };
 
@@ -157,6 +171,7 @@ struct _hbnap_t
 DeclPt(HbNapCallback);
 DeclPt(HbNapUpdate);
 DeclSt(HbNapBind);
+DeclSt(HbNapKey);
 DeclSt(HbNapFColumn);
 DeclSt(HbNapFArea2);
 DeclSt(HbNapFNode);
@@ -569,12 +584,19 @@ HbNapForm *hbnap_forms_load(const char_t *pathname, const char_t *resource_path,
         gtform->form = form;
         gtform->respath = str_c(resource_path);
         gtform->binds = arrst_create(HbNapBind);
+        gtform->keys = arrst_create(HbNapKey);
         gtform->callbacks = arrpt_create(HbNapCallback);
 
         if (!(flags & HBNAP_FORMS_EMBEDDED_PANEL))
         {
             uint32_t nflags = 0;
-            if (flags & HBNAP_FORMS_RESIZABLE)
+            /* Popup: only border, no title bar */
+            if (flags & HBNAP_FORMS_POPUP)
+            {
+                nflags |= ekWINDOW_EDGE;
+                gtform->is_popup = TRUE;
+            }
+            else if (flags & HBNAP_FORMS_RESIZABLE)
             {
                 nflags |= ekWINDOW_STDRES;
                 gtform->is_resizable = TRUE;
@@ -593,8 +615,12 @@ HbNapForm *hbnap_forms_load(const char_t *pathname, const char_t *resource_path,
             gtform->window = nform_window(gtform->form, nflags, resource_path);
             if (gtform->window != NULL)
             {
-                window_OnMoved(gtform->window, listener(gtform, i_OnFormMoved, HbNapForm));
-                window_OnResize(gtform->window, listener(gtform, i_OnFormResize, HbNapForm));
+                /* The position/size of popups is not stored */
+                if (gtform->is_popup == FALSE)
+                {
+                    window_OnMoved(gtform->window, listener(gtform, i_OnFormMoved, HbNapForm));
+                    window_OnResize(gtform->window, listener(gtform, i_OnFormResize, HbNapForm));
+                }
             }
             else
             {
@@ -672,6 +698,15 @@ static void i_remove_bind(HbNapBind *bind)
 
 /*---------------------------------------------------------------------------*/
 
+static void i_remove_key(HbNapKey *key)
+{
+    cassert_no_null(key);
+    if (key->block != NULL)
+        hb_itemRelease(key->block);
+}
+
+/*---------------------------------------------------------------------------*/
+
 void hbnap_forms_destroy(HbNapForm **form)
 {
     cassert_no_null(form);
@@ -688,6 +723,7 @@ void hbnap_forms_destroy(HbNapForm **form)
     }
 
     arrst_destroy(&(*form)->binds, i_remove_bind, HbNapBind);
+    arrst_destroy(&(*form)->keys, i_remove_key, HbNapKey);
     arrpt_destroy(&(*form)->callbacks, i_destroy_hbnap_callback, HbNapCallback);
     ptr_destopt(i_destroy_fdbconn, &(*form)->dbconn, HbNapFDBConn);
     nform_destroy(&(*form)->form);
@@ -2157,6 +2193,15 @@ static vkey_t i_hbkey(const int hbkey)
     case HBNAP_KEY_RETURN:
         return ekKEY_RETURN;
 
+    case HBNAP_KEY_UP:
+        return ekKEY_UP;
+    case HBNAP_KEY_DOWN:
+        return ekKEY_DOWN;
+    case HBNAP_KEY_LEFT:
+        return ekKEY_LEFT;
+    case HBNAP_KEY_RIGHT:
+        return ekKEY_RIGHT;
+
     case HBNAP_KEY_A:
         return ekKEY_A;
     case HBNAP_KEY_B:
@@ -2389,6 +2434,81 @@ static bool_t i_hbnap_valid_hotkey(const vkey_t key, const uint32_t modifiers)
 
 /*---------------------------------------------------------------------------*/
 
+/* Only one window hotkey per key/modifiers: first the control with the focus (HBNAP_FORMS_ONKEY),
+   then the whole window (HBNAP_HOTKEY). Otherwise the key continues to the focused control */
+static void i_OnFormKey(HbNapForm *form, Event *e)
+{
+    const EvKey *p = event_params(e, EvKey);
+    bool_t *processed = event_result(e, bool_t);
+    GuiControl *focus = NULL;
+    const HbNapKey *found = NULL;
+    cassert_no_null(form);
+    focus = window_get_focus(form->window);
+
+    arrst_foreach_const(key, form->keys, HbNapKey)
+        if (key->key == p->key && key->modifiers == p->modifiers)
+        {
+            if (key->control != NULL && key->control == focus)
+            {
+                found = key;
+                break;
+            }
+            else if (key->control == NULL)
+            {
+                found = key;
+            }
+        }
+    arrst_end()
+
+    *processed = FALSE;
+    if (found != NULL && found->block != NULL)
+    {
+        /* As HBNAP_FORMS_ONCHANGE: .F. --> The key has not been processed (continues to the control) */
+        PHB_ITEM ritem = hb_itemDo(found->block, 0);
+        *processed = (HB_ITEM_TYPE(ritem) == HB_IT_LOGICAL && hb_itemGetL(ritem) == HB_FALSE) ? FALSE : TRUE;
+        hb_itemRelease(ritem);
+    }
+}
+
+/*---------------------------------------------------------------------------*/
+
+static void i_add_key(HbNapForm *form, const vkey_t vkey, const uint32_t vmodifiers, GuiControl *control, HB_ITEM *block)
+{
+    bool_t new_hotkey = TRUE;
+    HbNapKey *nkey = NULL;
+    cassert_no_null(form);
+
+    arrst_foreach(key, form->keys, HbNapKey)
+        if (key->key == vkey && key->modifiers == vmodifiers)
+        {
+            new_hotkey = FALSE;
+            if (key->control == control)
+                nkey = key;
+        }
+    arrst_end()
+
+    /* Same key and control: the block is replaced */
+    if (nkey != NULL)
+    {
+        if (nkey->block != NULL)
+            hb_itemRelease(nkey->block);
+    }
+    else
+    {
+        nkey = arrst_new0(form->keys, HbNapKey);
+        nkey->key = vkey;
+        nkey->modifiers = vmodifiers;
+        nkey->control = control;
+    }
+
+    nkey->block = block != NULL ? hb_itemNew(block) : NULL;
+
+    if (new_hotkey == TRUE)
+        window_hotkey(form->window, vkey, vmodifiers, listener(form, i_OnFormKey, HbNapForm));
+}
+
+/*---------------------------------------------------------------------------*/
+
 void hbnap_hotkey(HbNapForm *form, const int key, const int modifiers, HB_ITEM *hotkey_block)
 {
     vkey_t vkey;
@@ -2397,10 +2517,31 @@ void hbnap_hotkey(HbNapForm *form, const int key, const int modifiers, HB_ITEM *
     vkey = i_hbkey(key);
     vmodifiers = i_hbmodifiers(modifiers);
     if (i_hbnap_valid_hotkey(vkey, vmodifiers) == TRUE)
+        i_add_key(form, vkey, vmodifiers, NULL, hotkey_block);
+}
+
+/*---------------------------------------------------------------------------*/
+
+bool_t hbnap_forms_OnKey(HbNapForm *form, const char_t *cell, const int key, const int modifiers, HB_ITEM *key_block)
+{
+    vkey_t vkey;
+    uint32_t vmodifiers;
+    GuiControl *control = NULL;
+    cassert_no_null(form);
+    vkey = i_hbkey(key);
+    vmodifiers = i_hbmodifiers(modifiers);
+    control = nform_get_control(form->form, cell);
+    if (control == NULL)
+        return FALSE;
+
+    /* Arrows are also allowed: the key only is captured when the control has the focus */
+    if (vkey == ekKEY_UP || vkey == ekKEY_DOWN || vkey == ekKEY_LEFT || vkey == ekKEY_RIGHT || i_hbnap_valid_hotkey(vkey, vmodifiers) == TRUE)
     {
-        Listener *listener = i_hbnap_form_listener(hotkey_block, form, i_OnFormButtonClick);
-        window_hotkey(form->window, vkey, vmodifiers, listener);
+        i_add_key(form, vkey, vmodifiers, control, key_block);
+        return TRUE;
     }
+
+    return FALSE;
 }
 
 /*---------------------------------------------------------------------------*/
@@ -2447,6 +2588,21 @@ static void i_form_frame(HbNapForm *form, Window *parent)
 {
     S2Df size;
     cassert_no_null(form);
+
+    /* Explicit position (HBNAP_FORMS_ORIGIN) */
+    if (form->has_origin == TRUE)
+    {
+        window_origin(form->window, form->origin);
+        return;
+    }
+
+    /* Popups don't store their position */
+    if (form->is_popup == TRUE)
+    {
+        if (parent != NULL)
+            window_origin(form->window, i_center_window(parent, form->window));
+        return;
+    }
     size.width = i_read_prop_r32(tc(form->nameid), i_WIDTH_PROP);
     size.height = i_read_prop_r32(tc(form->nameid), i_HEIGHT_PROP);
     if ((size.width == i_MAXIMIZED_SIZE || size.height == i_MAXIMIZED_SIZE) && form->is_resizable == TRUE)
@@ -2513,6 +2669,16 @@ static uint32_t i_forms_modal(HbNapForm *form, Window *parent, HB_ITEM *onclose_
     i_form_frame(form, parent);
     form->modal_ret = window_modal(form->window, parent);
     return form->modal_ret;
+}
+
+/*---------------------------------------------------------------------------*/
+
+void hbnap_forms_origin(HbNapForm *form, const real32_t x, const real32_t y)
+{
+    cassert_no_null(form);
+    form->origin.x = x;
+    form->origin.y = y;
+    form->has_origin = TRUE;
 }
 
 /*---------------------------------------------------------------------------*/
