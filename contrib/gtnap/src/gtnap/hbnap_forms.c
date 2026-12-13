@@ -99,6 +99,17 @@ HB_FUNC(HBNAP_FORMS_SET_REAL)
 
 /*---------------------------------------------------------------------------*/
 
+HB_FUNC(HBNAP_FORMS_SET_DATE)
+{
+    HbNapForm *form = cast(hb_parptr(1), HbNapForm);
+    const char_t *cell = hb_parcx(2);
+    long julian = hb_pardl(3);
+    bool_t ok = hbnap_forms_set_date(form, cell, julian);
+    hb_retl(ok);
+}
+
+/*---------------------------------------------------------------------------*/
+
 HB_FUNC(HBNAP_FORMS_INSERT_TEXT)
 {
     HbNapForm *form = cast(hb_parptr(1), HbNapForm);
@@ -137,6 +148,16 @@ HB_FUNC(HBNAP_FORMS_GET_REAL)
     const char_t *cell = hb_parcx(2);
     real64_t value = hbnap_forms_get_real(form, cell);
     hb_retnd((double)value);
+}
+
+/*---------------------------------------------------------------------------*/
+
+HB_FUNC(HBNAP_FORMS_GET_DATE)
+{
+    HbNapForm *form = cast(hb_parptr(1), HbNapForm);
+    const char_t *cell = hb_parcx(2);
+    long julian = hbnap_forms_get_date(form, cell);
+    hb_retdl(julian);
 }
 
 /*---------------------------------------------------------------------------*/

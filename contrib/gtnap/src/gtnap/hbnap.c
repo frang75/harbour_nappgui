@@ -764,6 +764,82 @@ void hbnap_forms_set_real(HbNapForm *form, const char_t *cell, const real64_t va
 
 /*---------------------------------------------------------------------------*/
 
+/* Harbour date/timestamp --> DateView or text (SET DATE / SET TIME format) */
+static bool_t i_show_datetime(NForm *form, const char_t *cell, const long julian, const long millisec, const bool_t is_timestamp)
+{
+    char_t text[64];
+
+    if (julian != 0)
+    {
+        Date date;
+        int year, month, day;
+        hb_dateDecode(julian, &year, &month, &day);
+        bmem_zero(&date, Date);
+        date.year = (int16_t)year;
+        date.month = (uint8_t)month;
+        date.mday = (uint8_t)day;
+        if (nform_set_control_date(form, cell, &date) == TRUE)
+            return TRUE;
+
+        if (is_timestamp == TRUE)
+        {
+            hb_timeStampFormat(text, hb_setGetDateFormat(), hb_setGetTimeFormat(), julian, millisec);
+        }
+        else
+        {
+            char_t sdate[16];
+            hb_dateDecStr(sdate, julian);
+            hb_dateFormat(sdate, text, hb_setGetDateFormat());
+        }
+    }
+    else
+    {
+        /* Empty date --> empty text */
+        text[0] = 0;
+    }
+
+    return nform_set_control_str(form, cell, text);
+}
+
+/*---------------------------------------------------------------------------*/
+
+/* DateView or text (SET DATE / SET TIME format) --> Harbour date/timestamp */
+static bool_t i_read_datetime(const NForm *form, const char_t *cell, long *julian, long *millisec, const bool_t is_timestamp)
+{
+    Date date;
+    const char_t *text = NULL;
+    cassert_no_null(julian);
+    cassert_no_null(millisec);
+
+    if (nform_get_control_date(form, cell, &date) == TRUE)
+    {
+        /* Only the date part. A timestamp keeps its time */
+        *julian = hb_dateEncode(date.year, date.month, date.mday);
+        return TRUE;
+    }
+    else if (nform_get_control_str(form, cell, &text) == TRUE)
+    {
+        /* Empty or invalid text --> empty date */
+        if (is_timestamp == TRUE)
+            hb_timeStampUnformat(text, hb_setGetDateFormat(), hb_setGetTimeFormat(), julian, millisec);
+        else
+            *julian = hb_dateUnformat(text, hb_setGetDateFormat());
+        return TRUE;
+    }
+
+    return FALSE;
+}
+
+/*---------------------------------------------------------------------------*/
+
+bool_t hbnap_forms_set_date(HbNapForm *form, const char_t *cell, const long julian)
+{
+    cassert_no_null(form);
+    return i_show_datetime(form->form, cell, julian, 0, FALSE);
+}
+
+/*---------------------------------------------------------------------------*/
+
 void hbnap_forms_insert_text(HbNapForm *form, const char_t *cell, const char_t *text)
 {
     cassert_no_null(form);
@@ -827,6 +903,17 @@ real64_t hbnap_forms_get_real(HbNapForm *form, const char_t *cell)
     cassert_no_null(form);
     if (nform_get_control_real(form->form, cell, &value) == TRUE)
         return value;
+    return 0;
+}
+
+/*---------------------------------------------------------------------------*/
+
+long hbnap_forms_get_date(HbNapForm *form, const char_t *cell)
+{
+    long julian = 0, millisec = 0;
+    cassert_no_null(form);
+    if (i_read_datetime(form->form, cell, &julian, &millisec, FALSE) == TRUE)
+        return julian;
     return 0;
 }
 
@@ -1100,45 +1187,6 @@ static void i_rtrim(char_t *buffer)
 
 /*---------------------------------------------------------------------------*/
 
-/* Harbour date/timestamp --> DateView or text (SET DATE / SET TIME format) */
-static void i_show_datetime(NForm *form, const char_t *cell, const long julian, const long millisec, const bool_t is_timestamp)
-{
-    char_t text[64];
-
-    if (julian != 0)
-    {
-        Date date;
-        int year, month, day;
-        hb_dateDecode(julian, &year, &month, &day);
-        bmem_zero(&date, Date);
-        date.year = (int16_t)year;
-        date.month = (uint8_t)month;
-        date.mday = (uint8_t)day;
-        if (nform_set_control_date(form, cell, &date) == TRUE)
-            return;
-
-        if (is_timestamp == TRUE)
-        {
-            hb_timeStampFormat(text, hb_setGetDateFormat(), hb_setGetTimeFormat(), julian, millisec);
-        }
-        else
-        {
-            char_t sdate[16];
-            hb_dateDecStr(sdate, julian);
-            hb_dateFormat(sdate, text, hb_setGetDateFormat());
-        }
-    }
-    else
-    {
-        /* Empty date --> empty text */
-        text[0] = 0;
-    }
-
-    nform_set_control_str(form, cell, text);
-}
-
-/*---------------------------------------------------------------------------*/
-
 /* The type of the Harbour variable rules the conversion */
 static void i_map_bind_to_form(NForm *form, ArrSt(HbNapBind) *binds)
 {
@@ -1230,38 +1278,20 @@ void hbnap_forms_bind(HbNapForm *form, HB_ITEM *cell_bind)
 
 /*---------------------------------------------------------------------------*/
 
-/* DateView or text (SET DATE / SET TIME format) --> Harbour date/timestamp */
 static void i_store_datetime(const NForm *form, const char_t *cell, PHB_ITEM base, const bool_t is_timestamp)
 {
     long julian = 0, millisec = 0;
-    Date date;
-    const char_t *text = NULL;
 
     if (is_timestamp == TRUE)
         hb_itemGetTDT(base, &julian, &millisec);
 
-    if (nform_get_control_date(form, cell, &date) == TRUE)
+    if (i_read_datetime(form, cell, &julian, &millisec, is_timestamp) == TRUE)
     {
-        /* Only the date part. A timestamp keeps its time */
-        julian = hb_dateEncode(date.year, date.month, date.mday);
-    }
-    else if (nform_get_control_str(form, cell, &text) == TRUE)
-    {
-        /* Empty or invalid text --> empty date */
         if (is_timestamp == TRUE)
-            hb_timeStampUnformat(text, hb_setGetDateFormat(), hb_setGetTimeFormat(), &julian, &millisec);
+            hb_itemPutTDT(base, julian, millisec);
         else
-            julian = hb_dateUnformat(text, hb_setGetDateFormat());
+            hb_itemPutDL(base, julian);
     }
-    else
-    {
-        return;
-    }
-
-    if (is_timestamp == TRUE)
-        hb_itemPutTDT(base, julian, millisec);
-    else
-        hb_itemPutDL(base, julian);
 }
 
 /*---------------------------------------------------------------------------*/

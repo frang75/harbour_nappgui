@@ -20,10 +20,12 @@
     - [HBNAP_FORMS_SET_TEXT](#hbnap_forms_set_text)
     - [HBNAP_FORMS_SET_INT](#hbnap_forms_set_int)
     - [HBNAP_FORMS_SET_REAL](#hbnap_forms_set_real)
+    - [HBNAP_FORMS_SET_DATE](#hbnap_forms_set_date)
     - [HBNAP_FORMS_INSERT_TEXT](#hbnap_forms_insert_text)
     - [HBNAP_FORMS_EDIT_MASK](#hbnap_forms_edit_mask)
     - [HBNAP_FORMS_GET_INT](#hbnap_forms_get_int)
     - [HBNAP_FORMS_GET_REAL](#hbnap_forms_get_real)
+    - [HBNAP_FORMS_GET_DATE](#hbnap_forms_get_date)
     - [HBNAP_FORMS_GET_TEXT](#hbnap_forms_get_text)
     - [HBNAP_FORMS_VISIBLE](#hbnap_forms_visible)
     - [HBNAP_FORMS_TOOLTIP](#hbnap_forms_tooltip)
@@ -512,6 +514,24 @@ PAR2: Widget cell name.
 PAR3: Real value.
 ```
 
+### HBNAP_FORMS_SET_DATE
+
+Sets a date for a widget within the form. The widgets that respond to this function are:
+
+- Date View (the selected date)
+- Edit Box, Combo Box and Label (the date formatted with the application settings `SET DATE` and `SET CENTURY`). Recommended with `HBNAP_MASK_DATE`, so the mask and the format are always aligned.
+
+An empty date clears the text (it is ignored in a Date View).
+
+```
+HBNAP_FORMS_SET_DATE(O_FORM, "birth", hb_SToD("19850315"))   // SET DATE BRITISH --> "15/03/1985"
+
+PAR1: Form object.
+PAR2: Widget cell name.
+PAR3: Date value.
+RET: .T. if the widget supports dates.
+```
+
 ### HBNAP_FORMS_INSERT_TEXT
 
 Add text to the end of a widget, without deleting previous text. Access to the widget is done using the cell identifier. The widgets that respond to this function are:
@@ -591,6 +611,21 @@ N_VALUE := HBNAP_FORMS_GET_REAL(O_FORM, "amount")
 PAR1: Form object.
 PAR2: Widget cell name.
 RET: The real value, or 0 if error (the widget doesn't exist, has no numeric mask or the text is not a valid number).
+```
+
+### HBNAP_FORMS_GET_DATE
+
+Gets the date of a widget. The widgets that respond to this function are:
+
+- Date View (the selected date)
+- Edit Box and Combo Box (the text is converted with the application settings `SET DATE` and `SET CENTURY`)
+
+```
+D_DATE := HBNAP_FORMS_GET_DATE(O_FORM, "birth")
+
+PAR1: Form object.
+PAR2: Widget cell name.
+RET: The date. Empty if the widget doesn't support dates or the text is empty or invalid.
 ```
 
 ### HBNAP_FORMS_GET_TEXT
