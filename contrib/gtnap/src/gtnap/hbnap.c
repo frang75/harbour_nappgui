@@ -14,6 +14,7 @@
 #include <osapp/osmain.h>
 #include <osapp/osapp.h>
 #include <gui/drawctrl.inl>
+#include <gui/guicontrol.h>
 #include <gui/gui.h>
 #include <gui/imageview.h>
 #include <gui/menu.h>
@@ -43,6 +44,8 @@
 #include <core/stream.h>
 #include <core/treest.h>
 #include <osbs/bfile.h>
+#include <sewer/bmath.h>
+#include <sewer/bmem.h>
 #include <sewer/bstd.h>
 #include <sewer/cassert.h>
 #include <sewer/ptr.h>
@@ -51,6 +54,7 @@
 #include "hbapiitm.h"
 #include "hbapirdd.h"
 #include "hbapistr.h"
+#include "hbdate.h"
 #include "hbset.h"
 
 /*---------------------------------------------------------------------------*/
@@ -708,7 +712,7 @@ void hbnap_forms_set_text(HbNapForm *form, const char_t *cell, const char_t *tex
 
 /*---------------------------------------------------------------------------*/
 
-void hbnap_forms_set_int(HbNapForm *form, const char_t *cell, const int32_t value)
+void hbnap_forms_set_int(HbNapForm *form, const char_t *cell, const int64_t value)
 {
     cassert_no_null(form);
     nform_set_control_int(form->form, cell, value);
@@ -719,7 +723,7 @@ void hbnap_forms_set_int(HbNapForm *form, const char_t *cell, const int32_t valu
 void hbnap_forms_set_real(HbNapForm *form, const char_t *cell, const real64_t value)
 {
     cassert_no_null(form);
-    nform_set_control_real(form->form, cell, value);
+    nform_set_control_real(form->form, cell, value, UINT32_MAX);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -755,9 +759,9 @@ bool_t hbnap_forms_edit_mask(HbNapForm *form, const char_t *cell, const char_t *
 
 /*---------------------------------------------------------------------------*/
 
-int32_t hbnap_forms_get_int(HbNapForm *form, const char_t *cell)
+int64_t hbnap_forms_get_int(HbNapForm *form, const char_t *cell)
 {
-    int32_t value = 0;
+    int64_t value = 0;
     cassert_no_null(form);
     if (nform_get_control_int(form->form, cell, &value) == TRUE)
         return value;
@@ -1045,39 +1049,97 @@ static void i_rtrim(char_t *buffer)
 
 /*---------------------------------------------------------------------------*/
 
+/* Harbour date/timestamp --> DateView or text (SET DATE / SET TIME format) */
+static void i_show_datetime(NForm *form, const char_t *cell, const long julian, const long millisec, const bool_t is_timestamp)
+{
+    char_t text[64];
+
+    if (julian != 0)
+    {
+        Date date;
+        int year, month, day;
+        hb_dateDecode(julian, &year, &month, &day);
+        bmem_zero(&date, Date);
+        date.year = (int16_t)year;
+        date.month = (uint8_t)month;
+        date.mday = (uint8_t)day;
+        if (nform_set_control_date(form, cell, &date) == TRUE)
+            return;
+
+        if (is_timestamp == TRUE)
+        {
+            hb_timeStampFormat(text, hb_setGetDateFormat(), hb_setGetTimeFormat(), julian, millisec);
+        }
+        else
+        {
+            char_t sdate[16];
+            hb_dateDecStr(sdate, julian);
+            hb_dateFormat(sdate, text, hb_setGetDateFormat());
+        }
+    }
+    else
+    {
+        /* Empty date --> empty text */
+        text[0] = 0;
+    }
+
+    nform_set_control_str(form, cell, text);
+}
+
+/*---------------------------------------------------------------------------*/
+
+/* The type of the Harbour variable rules the conversion */
 static void i_map_bind_to_form(NForm *form, ArrSt(HbNapBind) *binds)
 {
     arrst_foreach(bind, binds, HbNapBind)
         if (bind->value != NULL)
         {
             PHB_ITEM base = bind->value;
+            const char_t *cell = tc(bind->gui_id);
 
-            if (HB_ITEM_TYPE(base) == HB_IT_BYREF)
+            if (HB_IS_BYREF(base))
                 base = hb_itemUnRef(base);
 
-            if (HB_ITEM_TYPE(base) == HB_IT_STRING)
+            /* String or memo (DBF fields are space padded) */
+            if (HB_IS_STRING(base))
             {
                 const char_t *text = hb_itemGetCPtr(base);
                 String *str = str_c(text);
                 i_rtrim(tcc(str));
-                nform_set_control_str(form, tc(bind->gui_id), tc(str));
+                nform_set_control_str(form, cell, tc(str));
                 str_destroy(&str);
             }
-            else if (HB_ITEM_TYPE(base) == HB_IT_LOGICAL)
+            else if (HB_IS_LOGICAL(base))
             {
                 HB_BOOL value = hb_itemGetL(base);
-                nform_set_control_bool(form, tc(bind->gui_id), (bool_t)value);
+                nform_set_control_bool(form, cell, (bool_t)value);
             }
-            else if (HB_ITEM_TYPE(base) == HB_IT_INTEGER)
+            /* Integer (int or 64 bits) */
+            else if (HB_IS_NUMINT(base))
             {
-                long value = hb_itemGetNL(base);
-                nform_set_control_int(form, tc(bind->gui_id), (int32_t)value);
+                HB_MAXINT value = hb_itemGetNInt(base);
+                nform_set_control_int(form, cell, (int64_t)value);
             }
-            else if (HB_ITEM_TYPE(base) == HB_IT_DOUBLE)
+            /* Real, with its own decimals (DBF N(10,2) --> "12.50") */
+            else if (HB_IS_DOUBLE(base))
             {
+                int width = 0, dec = 0;
                 double value = hb_itemGetND(base);
-                nform_set_control_real(form, tc(bind->gui_id), (real64_t)value);
+                hb_itemGetNLen(base, &width, &dec);
+                if (nform_set_control_real(form, cell, (real64_t)value, dec >= 0 ? (uint32_t)dec : UINT32_MAX) == FALSE)
+                    nform_set_control_int(form, cell, (int64_t)bmath_roundd((real64_t)value));
             }
+            else if (HB_IS_DATE(base))
+            {
+                i_show_datetime(form, cell, hb_itemGetDL(base), 0, FALSE);
+            }
+            else if (HB_IS_TIMESTAMP(base))
+            {
+                long julian = 0, millisec = 0;
+                hb_itemGetTDT(base, &julian, &millisec);
+                i_show_datetime(form, cell, julian, millisec, TRUE);
+            }
+            /* NIL and complex types (array, hash, block...) are not shown */
         }
         else if (bind->listener != NULL)
         {
@@ -1117,40 +1179,135 @@ void hbnap_forms_bind(HbNapForm *form, HB_ITEM *cell_bind)
 
 /*---------------------------------------------------------------------------*/
 
+/* DateView or text (SET DATE / SET TIME format) --> Harbour date/timestamp */
+static void i_store_datetime(const NForm *form, const char_t *cell, PHB_ITEM base, const bool_t is_timestamp)
+{
+    long julian = 0, millisec = 0;
+    Date date;
+    const char_t *text = NULL;
+
+    if (is_timestamp == TRUE)
+        hb_itemGetTDT(base, &julian, &millisec);
+
+    if (nform_get_control_date(form, cell, &date) == TRUE)
+    {
+        /* Only the date part. A timestamp keeps its time */
+        julian = hb_dateEncode(date.year, date.month, date.mday);
+    }
+    else if (nform_get_control_str(form, cell, &text) == TRUE)
+    {
+        /* Empty or invalid text --> empty date */
+        if (is_timestamp == TRUE)
+            hb_timeStampUnformat(text, hb_setGetDateFormat(), hb_setGetTimeFormat(), &julian, &millisec);
+        else
+            julian = hb_dateUnformat(text, hb_setGetDateFormat());
+    }
+    else
+    {
+        return;
+    }
+
+    if (is_timestamp == TRUE)
+        hb_itemPutTDT(base, julian, millisec);
+    else
+        hb_itemPutDL(base, julian);
+}
+
+/*---------------------------------------------------------------------------*/
+
+/* NIL variable: takes the natural type of the widget */
+static void i_store_nil(const NForm *form, const char_t *cell, PHB_ITEM base)
+{
+    GuiControl *control = nform_get_control(form, cell);
+    if (control != NULL)
+    {
+        if (guicontrol_edit(control) != NULL || guicontrol_combo(control) != NULL || guicontrol_textview(control) != NULL)
+        {
+            const char_t *text = NULL;
+            if (nform_get_control_str(form, cell, &text) == TRUE)
+                hb_itemPutC(base, text);
+        }
+        else if (guicontrol_button(control) != NULL)
+        {
+            bool_t value = FALSE;
+            if (nform_get_control_bool(form, cell, &value) == TRUE)
+                hb_itemPutL(base, value ? HB_TRUE : HB_FALSE);
+        }
+        else if (guicontrol_popup(control) != NULL || guicontrol_listbox(control) != NULL || guicontrol_tabs(control) != NULL)
+        {
+            int64_t value = 0;
+            if (nform_get_control_int(form, cell, &value) == TRUE)
+                hb_itemPutNInt(base, (HB_MAXINT)value);
+        }
+        else if (guicontrol_slider(control) != NULL)
+        {
+            real64_t value = 0;
+            if (nform_get_control_real(form, cell, &value) == TRUE)
+                hb_itemPutND(base, (double)value);
+        }
+        else if (guicontrol_dateview(control) != NULL)
+        {
+            i_store_datetime(form, cell, base, FALSE);
+        }
+    }
+}
+
+/*---------------------------------------------------------------------------*/
+
+/* The widget value is converted to the type of the Harbour variable */
 void hbnap_forms_bind_store(HbNapForm *form)
 {
     cassert_no_null(form);
     arrst_foreach(bind, form->binds, HbNapBind)
-        if (bind->value != NULL)
+        /* We only can save a value in HB_IT_BYREF types */
+        if (bind->value != NULL && HB_IS_BYREF(bind->value))
         {
-            /* We only can save a value in HB_IT_BYREF types */
-            if (HB_ITEM_TYPE(bind->value) == HB_IT_BYREF)
+            PHB_ITEM base = hb_itemUnRef(bind->value);
+            const char_t *cell = tc(bind->gui_id);
+
+            if (HB_IS_STRING(base))
             {
-                PHB_ITEM base = hb_itemUnRef(bind->value);
-                if (HB_ITEM_TYPE(base) == HB_IT_STRING)
-                {
-                    const char_t *text = NULL;
-                    if (nform_get_control_str(form->form, tc(bind->gui_id), &text) == TRUE)
-                        hb_itemPutC(base, text);
-                }
-                else if (HB_ITEM_TYPE(base) == HB_IT_LOGICAL)
-                {
-                    bool_t value = FALSE;
-                    if (nform_get_control_bool(form->form, tc(bind->gui_id), &value) == TRUE)
-                        hb_itemPutL(base, value ? HB_TRUE : HB_FALSE);
-                }
-                else if (HB_ITEM_TYPE(base) == HB_IT_INTEGER)
-                {
-                    int32_t value = 0;
-                    if (nform_get_control_int(form->form, tc(bind->gui_id), &value) == TRUE)
-                        hb_itemPutNL(base, (long)value);
-                }
-                else if (HB_ITEM_TYPE(base) == HB_IT_DOUBLE)
-                {
-                    real64_t value = 0;
-                    if (nform_get_control_real(form->form, tc(bind->gui_id), &value) == TRUE)
-                        hb_itemPutND(base, (double)value);
-                }
+                const char_t *text = NULL;
+                if (nform_get_control_str(form->form, cell, &text) == TRUE)
+                    hb_itemPutC(base, text);
+            }
+            else if (HB_IS_LOGICAL(base))
+            {
+                bool_t value = FALSE;
+                if (nform_get_control_bool(form->form, cell, &value) == TRUE)
+                    hb_itemPutL(base, value ? HB_TRUE : HB_FALSE);
+            }
+            else if (HB_IS_NUMINT(base))
+            {
+                int width = 0, dec = 0;
+                int64_t value = 0;
+                hb_itemGetNLen(base, &width, &dec);
+                if (nform_get_control_int(form->form, cell, &value) == TRUE)
+                    hb_itemPutNIntLen(base, (HB_MAXINT)value, width);
+            }
+            /* Keeps the width and decimals of the variable */
+            else if (HB_IS_DOUBLE(base))
+            {
+                int width = 0, dec = 0;
+                real64_t value = 0;
+                int64_t ivalue = 0;
+                hb_itemGetNLen(base, &width, &dec);
+                if (nform_get_control_real(form->form, cell, &value) == TRUE)
+                    hb_itemPutNDLen(base, (double)value, width, dec);
+                else if (nform_get_control_int(form->form, cell, &ivalue) == TRUE)
+                    hb_itemPutNDLen(base, (double)ivalue, width, dec);
+            }
+            else if (HB_IS_DATE(base))
+            {
+                i_store_datetime(form->form, cell, base, FALSE);
+            }
+            else if (HB_IS_TIMESTAMP(base))
+            {
+                i_store_datetime(form->form, cell, base, TRUE);
+            }
+            else if (HB_IS_NIL(base))
+            {
+                i_store_nil(form->form, cell, base);
             }
         }
     arrst_end()

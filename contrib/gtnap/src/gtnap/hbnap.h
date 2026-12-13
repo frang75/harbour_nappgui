@@ -34,7 +34,7 @@ extern void hbnap_forms_title(HbNapForm *form, const char_t *text);
 
 extern void hbnap_forms_set_text(HbNapForm *form, const char_t *cell, const char_t *text);
 
-extern void hbnap_forms_set_int(HbNapForm *form, const char_t *cell, const int32_t value);
+extern void hbnap_forms_set_int(HbNapForm *form, const char_t *cell, const int64_t value);
 
 extern void hbnap_forms_set_real(HbNapForm *form, const char_t *cell, const real64_t value);
 
@@ -42,7 +42,7 @@ extern void hbnap_forms_insert_text(HbNapForm *form, const char_t *cell, const c
 
 extern bool_t hbnap_forms_edit_mask(HbNapForm *form, const char_t *cell, const char_t *picture, const uint32_t type);
 
-extern int32_t hbnap_forms_get_int(HbNapForm *form, const char_t *cell);
+extern int64_t hbnap_forms_get_int(HbNapForm *form, const char_t *cell);
 
 extern real64_t hbnap_forms_get_real(HbNapForm *form, const char_t *cell);
 

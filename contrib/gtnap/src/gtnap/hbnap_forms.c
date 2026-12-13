@@ -83,7 +83,7 @@ HB_FUNC(HBNAP_FORMS_SET_INT)
 {
     HbNapForm *form = cast(hb_parptr(1), HbNapForm);
     const char_t *cell = hb_parcx(2);
-    int32_t value = (int32_t)hb_parni(3);
+    int64_t value = (int64_t)hb_parnint(3);
     hbnap_forms_set_int(form, cell, value);
 }
 
@@ -125,8 +125,8 @@ HB_FUNC(HBNAP_FORMS_GET_INT)
 {
     HbNapForm *form = cast(hb_parptr(1), HbNapForm);
     const char_t *cell = hb_parcx(2);
-    int32_t value = hbnap_forms_get_int(form, cell);
-    hb_retni(value);
+    int64_t value = hbnap_forms_get_int(form, cell);
+    hb_retnint((HB_MAXINT)value);
 }
 
 /*---------------------------------------------------------------------------*/

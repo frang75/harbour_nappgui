@@ -163,6 +163,29 @@ HBNAP_FORMS_BIND_STORE(O_FORM)
 
 ![hbnap5](./images/hbnap5.png)
 
+### Data types
+
+The type of the Harbour variable rules the conversion. `HBNAP_FORMS_BIND()` converts the variable value to the widget and `HBNAP_FORMS_BIND_STORE()` converts the widget value to the type that the variable already has. Only variables passed by reference (`@`) are updated by `HBNAP_FORMS_BIND_STORE()`.
+
+| Widget | C, M (String, Memo) | N integer | N decimal | D (Date) | T (Timestamp) | L (Logical) |
+|---|---|---|---|---|---|---|
+| Label (show only) | Text | Number | Number with the variable decimals | `SET DATE` | `SET DATE` + `SET TIME` | - |
+| Edit Box, Combo Box | Text | Number | Number with the variable decimals | `SET DATE` | `SET DATE` + `SET TIME` | - |
+| Text View | Text | - | - | - | - | - |
+| Check Box, Radio | - | 0 Off, 1 On | - | - | - | State |
+| PopUp, List Box | Item with the same text | Item index (1-based) | Item index (1-based) | - | - | - |
+| Tab Control | - | Tab index (1-based) | Tab index (1-based) | - | - | - |
+| Slider | - | - | 0 to 1 | - | - | - |
+| Progress (show only) | - | - | 0 to 1 | - | - | - |
+| Date View | - | - | - | Date | Date (the time is kept) | - |
+| Push Button (show only) | Caption | - | - | - | - | - |
+
+- Strings are shown without trailing spaces (DBF fields are space padded).
+- In Edit Box and Combo Box with numeric mask (`HBNAP_MASK_NUMBER`), numbers are formatted and read by the mask (`R$ 1.234,50`). Without mask, the decimal separator is always `.` and decimal numbers use the decimals of the Harbour variable (a `N(10,2)` field is shown as `12.50`). `HBNAP_FORMS_BIND_STORE()` keeps the width and decimals of the variable.
+- Dates and timestamps in text widgets use the `SET DATE` and `SET TIME` formats of the application. If the Edit Box has a mask, it must match the `SET DATE` format (e.g. `99/99/9999` with `SET DATE BRITISH` and `SET CENTURY ON`). An empty or invalid text is stored as an empty date.
+- `NIL` variables are not shown. `HBNAP_FORMS_BIND_STORE()` assigns the natural type of the widget: Edit Box, Combo Box and Text View (C), Check Box and Radio (L), PopUp, List Box and Tab Control (N, index), Slider (N, 0 to 1), Date View (D).
+- Arrays, hashes, objects, codeblocks, symbols and pointers are not bound. Use `HBNAP_FORMS_ITEM_LIST()` to fill lists and `HBNAP_FORMS_TABLE_BIND()` for tables.
+
 ## Table binding (TableView)
 
 In addition to binding widgets with variables, we can bind a database with a data view (TableView). To do this we will use the `HBNAP_FORMS_TABLE_BIND()` function.
@@ -437,6 +460,7 @@ Sets the text for a widget within the form. Access to the widget is done using t
 - Edit Box
 - Combo Box
 - Text View
+- PopUp and List Box (will select the item with the same text)
 
 ```
 HBNAP_FORMS_SET_TEXT(O_MAINWINDOW, "version", "Versão 25.1h(b426)-S07688")
@@ -451,10 +475,13 @@ PAR3: Text string in UTF8.
 Sets a integer value for a widget within the form. Access to the widget is done using the cell identifier. The widgets that respond to this function are:
 
 - Label (will display the value)
-- Edit Box (will show the value for edit)
+- Edit Box and Combo Box (will show the value for edit, formatted by the numeric mask if any)
 - PopUp (will select the item in 'value' position)
 - List Box (will select the item in 'value' position)
 - Tab Control (will select the tab in 'value' position)
+- Check Box (0 Off, other values On)
+
+The value is a 64 bits integer.
 
 ```
 HBNAP_FORMS_SET_INT(O_MAINWINDOW, "popup_1", 3)
@@ -528,13 +555,13 @@ RET: .T. if the mask has been assigned, .F. if the widget does not support masks
 
 ### HBNAP_FORMS_GET_INT
 
-Gets the integer value associated with the state of a widget.
-The widgets that respond to this function are:
+Gets the integer value (64 bits) associated with the state of a widget. The widgets that respond to this function are:
 
-- Edit Box (the text will be converted to integer)
+- Edit Box and Combo Box (the text will be converted to integer, using the numeric mask if any)
 - PopUp (the value of selected item)
 - List Box (the value of selected item)
 - Tab Control (the value of selected tab)
+- Check Box (0 Off, 1 On)
 
 ```
 N_VALUE := HBNAP_FORMS_GET_INT(O_FORM, "popup_1")
@@ -567,6 +594,7 @@ Gets the text of a widget. The widgets that respond to this function are:
 - Edit Box (if it has a mask, the formatted text)
 - Combo Box (the text of the edit part)
 - Text View
+- PopUp and List Box (the text of the selected item)
 
 ```
 C_TEXT := HBNAP_FORMS_GET_TEXT(O_FORM, "cpf")
