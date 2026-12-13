@@ -742,8 +742,23 @@ bool_t hbnap_forms_edit_mask(HbNapForm *form, const char_t *cell, const char_t *
     bool_t ok = FALSE;
     cassert_no_null(form);
 
+    /* Date: the picture comes from the application settings (SET DATE, SET CENTURY)
+       "dd/mm/yyyy" --> "99/99/9999". The same format used by HBNAP_FORMS_BIND() */
+    if (type == HBNAP_MASK_DATE)
+    {
+        char_t dpicture[32];
+        const char_t *format = hb_setGetDateFormat();
+        uint32_t i = 0;
+        for (; format[i] != 0 && i < sizeof(dpicture) - 1; ++i)
+        {
+            char_t c = format[i];
+            dpicture[i] = (c == 'd' || c == 'D' || c == 'm' || c == 'M' || c == 'y' || c == 'Y') ? '9' : c;
+        }
+        dpicture[i] = 0;
+        mask = mask_picture(dpicture, '_');
+    }
     /* Empty picture removes the mask */
-    if (str_empty_c(picture) == FALSE)
+    else if (str_empty_c(picture) == FALSE)
     {
         if (type == HBNAP_MASK_NUMBER)
             mask = mask_number(picture);

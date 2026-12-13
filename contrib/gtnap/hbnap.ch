@@ -14,6 +14,7 @@
 /* Mask types, for HBNAP_FORMS_EDIT_MASK() */
 #define HBNAP_MASK_PICTURE              1
 #define HBNAP_MASK_NUMBER               2
+#define HBNAP_MASK_DATE                 3   /* Picture from SET DATE (the picture parameter is ignored) */
 
 /* Alignment values */
 #define HBNAP_LEFT                      1

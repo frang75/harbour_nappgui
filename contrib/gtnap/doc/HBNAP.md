@@ -530,10 +530,11 @@ Assigns an edit mask, based on the Clipper PICTURE language, to a widget within 
 - Edit Box (single line, without password mode)
 - Combo Box (the mask applies to the edit part)
 
-There are two types of masks:
+There are three types of masks:
 
 - `HBNAP_MASK_PICTURE`: Positional mask. `9` digit, `#` digit/sign/space (optional), `A` letter, `N` letter or digit, `X` any character, `!` any character converted to uppercase, `\` escape. Any other character is a literal. The `@!` function converts all text to uppercase. Empty positions are shown with `_`.
 - `HBNAP_MASK_NUMBER`: Numeric mask. `9` or `#` digit, `.` decimal point, `,` thousands separator, `$` or `*` fill characters. Functions: `@E` European format, `@Z` blank if zero, `@(` negatives in parentheses, `@C` " CR" after positives, `@X` " DB" after negatives, `@U` unsigned. Use `\$` for a literal dollar sign.
+- `HBNAP_MASK_DATE`: Date mask. The picture is taken from the application settings (`SET DATE`, `SET CENTURY`), so the mask is always aligned with `CToD()`, `DToC()` and `HBNAP_FORMS_BIND()`. With `SET DATE BRITISH` and `SET CENTURY ON` the mask is `99/99/9999`. The PICTURE parameter is ignored.
 
 The mask only controls the format of the text. The semantic validation (valid date, ranges, etc) is the responsibility of the application. Text set with `HBNAP_FORMS_SET_TEXT` is fitted into the mask. In a Combo Box, the list items should already have the mask format.
 
@@ -541,16 +542,18 @@ The mask only controls the format of the text. The semantic validation (valid da
 HBNAP_FORMS_EDIT_MASK(O_FORM, "cpf", "999.999.999-99", HBNAP_MASK_PICTURE)
 HBNAP_FORMS_EDIT_MASK(O_FORM, "uf", "@! AA", HBNAP_MASK_PICTURE)
 HBNAP_FORMS_EDIT_MASK(O_FORM, "amount", "@E R\$ 999,999,999.99", HBNAP_MASK_NUMBER)
+HBNAP_FORMS_EDIT_MASK(O_FORM, "birth", NIL, HBNAP_MASK_DATE)
 
 PAR1: Form object.
 PAR2: Widget cell name.
-PAR3: PICTURE string (in UTF8). An empty string removes the mask.
-PAR4: Mask type (in hbnap.ch). HBNAP_MASK_PICTURE (default) or HBNAP_MASK_NUMBER.
+PAR3: PICTURE string (in UTF8). An empty string removes the mask. Ignored in HBNAP_MASK_DATE.
+PAR4: Mask type (in hbnap.ch). HBNAP_MASK_PICTURE (default), HBNAP_MASK_NUMBER or HBNAP_MASK_DATE.
 RET: .T. if the mask has been assigned, .F. if the widget does not support masks.
 
 # Mask types (in hbnap.ch)
 #define HBNAP_MASK_PICTURE              1
 #define HBNAP_MASK_NUMBER               2
+#define HBNAP_MASK_DATE                 3
 ```
 
 ### HBNAP_FORMS_GET_INT

@@ -4,6 +4,7 @@
 //
 
 #INCLUDE "hbnap.ch"
+#INCLUDE "set.ch"
 
 // Field definition (columns of V_FIELDS)
 #DEFINE FLD_CELL     1   // Cell name of the Edit/Combo. Its error icon is cell + "_icon"
@@ -37,17 +38,46 @@ LOCAL V_FIELDS := { ;
     { "code",   "Código",          {|C| VALIDA_CODIGO(C) } } ;
 }
 
+// Harbour variables mapped to the form (HBNAP_FORMS_BIND). Each one with its own type
+LOCAL C_NAME := "Amanda Callister"
+LOCAL C_EMAIL := "amanda.callister@exemplo.com.br"
+LOCAL C_CPF := "123.456.789-09"
+LOCAL D_BIRTH := hb_SToD("19850315")
+LOCAL D_REG := hb_SToD("20241102")
+LOCAL C_CEP := "60160-230"
+LOCAL C_UF := "CE"
+LOCAL C_PHONE := "(85) 98765-4321"
+LOCAL N_AMOUNT := 1234.50
+LOCAL C_CODE := "AB12CD"
+
+// Passed by reference: HBNAP_FORMS_BIND_STORE() writes the form values into the variables
+LOCAL V_BIND := { ;
+    { "name",   @C_NAME }, ;
+    { "email",  @C_EMAIL }, ;
+    { "cpf",    @C_CPF }, ;
+    { "birth",  @D_BIRTH }, ;
+    { "reg",    @D_REG }, ;
+    { "cep",    @C_CEP }, ;
+    { "uf",     @C_UF }, ;
+    { "phone",  @C_PHONE }, ;
+    { "amount", @N_AMOUNT }, ;
+    { "code",   @C_CODE } ;
+}
+
 LOCAL N_I
 
 HBNAP_FORMS_TITLE(O_FORM, "Máscaras de edição (PICTURE)")
 
 // Positional masks (PICTURE). Empty positions are shown with '_'
 HBNAP_FORMS_EDIT_MASK(O_FORM, "cpf", "999.999.999-99", HBNAP_MASK_PICTURE)
-HBNAP_FORMS_EDIT_MASK(O_FORM, "birth", "99/99/9999", HBNAP_MASK_PICTURE)
-HBNAP_FORMS_EDIT_MASK(O_FORM, "reg", "99/99/9999", HBNAP_MASK_PICTURE)
 HBNAP_FORMS_EDIT_MASK(O_FORM, "cep", "99999-999", HBNAP_MASK_PICTURE)
 HBNAP_FORMS_EDIT_MASK(O_FORM, "phone", "(99) 99999-9999", HBNAP_MASK_PICTURE)
 HBNAP_FORMS_EDIT_MASK(O_FORM, "code", "@! NNNNNN", HBNAP_MASK_PICTURE)
+
+// Date masks: the picture comes from the application settings (SET DATE, SET CENTURY)
+// SET DATE BRITISH + SET CENTURY ON --> "99/99/9999"
+HBNAP_FORMS_EDIT_MASK(O_FORM, "birth", NIL, HBNAP_MASK_DATE)
+HBNAP_FORMS_EDIT_MASK(O_FORM, "reg", NIL, HBNAP_MASK_DATE)
 
 // ComboBox also supports masks (only the edit part)
 HBNAP_FORMS_ITEM_LIST(O_FORM, "uf", V_UF)
@@ -56,25 +86,16 @@ HBNAP_FORMS_EDIT_MASK(O_FORM, "uf", "@! AA", HBNAP_MASK_PICTURE)
 // Numeric mask. '$' is a fill character in numeric masks, so it must be escaped
 HBNAP_FORMS_EDIT_MASK(O_FORM, "amount", "@E R\$ 999,999,999.99", HBNAP_MASK_NUMBER)
 
-// Initial values. Text is fitted into the mask
-HBNAP_FORMS_SET_TEXT(O_FORM, "name", "Amanda Callister")
-HBNAP_FORMS_SET_TEXT(O_FORM, "email", "amanda.callister@exemplo.com.br")
-HBNAP_FORMS_SET_TEXT(O_FORM, "cpf", "123.456.789-09")
-HBNAP_FORMS_SET_TEXT(O_FORM, "birth", "15/03/1985")
-HBNAP_FORMS_SET_TEXT(O_FORM, "reg", "02/11/2024")
-HBNAP_FORMS_SET_TEXT(O_FORM, "cep", "60160-230")
-HBNAP_FORMS_SET_TEXT(O_FORM, "uf", "CE")
-HBNAP_FORMS_SET_TEXT(O_FORM, "phone", "(85) 98765-4321")
-// Numeric masks: the value is set/get as number. The mask applies the format ("R$ 1.234,50")
-HBNAP_FORMS_SET_REAL(O_FORM, "amount", 1234.50)
-HBNAP_FORMS_SET_TEXT(O_FORM, "code", "AB12CD")
+// Initial values: variables --> form. Masks must be set before (the text is fitted into the mask)
+// Dates are formatted with SET DATE and numbers with the numeric mask ("R$ 1.234,50")
+HBNAP_FORMS_BIND(O_FORM, V_BIND)
 
 // OnChange: validate the field and show/hide its error icon. Never keeps the focus
 FOR N_I := 1 TO Len(V_FIELDS)
     HBNAP_FORMS_ONCHANGE(O_FORM, V_FIELDS[N_I][FLD_CELL], ONCHANGE_BLOCK(O_FORM, V_FIELDS[N_I]))
 NEXT
 
-// Initial state of error icons (OnChange is not launched by HBNAP_FORMS_SET_TEXT)
+// Initial state of error icons (OnChange is not launched by HBNAP_FORMS_BIND)
 VALIDA_FORM(O_FORM, V_FIELDS)
 
 // Save: global validation. The form is closed only if all fields are correct
@@ -84,7 +105,22 @@ HBNAP_FORMS_ONCLICK(O_FORM, "salvar_tool", {|| SALVAR(O_FORM, V_FIELDS) })
 // Cut: clear all fields
 HBNAP_FORMS_ONCLICK(O_FORM, "cortar_tool", {|| LIMPAR(O_FORM, V_FIELDS) })
 
-HBNAP_FORMS_MODAL(O_FORM, O_PARENT_FORM)
+IF HBNAP_FORMS_MODAL(O_FORM, O_PARENT_FORM) == 1
+    // Saved: the variables have the form values, each one with its type
+    INFO_MESSAGE_BOX( ;
+        "Dados salvos nas variáveis Harbour:" + hb_eol() + hb_eol() + ;
+        "Nome (C): " + C_NAME + hb_eol() + ;
+        "E-mail (C): " + C_EMAIL + hb_eol() + ;
+        "CPF (C): " + C_CPF + hb_eol() + ;
+        "Data nascimento (D): " + DToC(D_BIRTH) + hb_eol() + ;
+        "Data cadastro (D): " + DToC(D_REG) + hb_eol() + ;
+        "CEP (C): " + C_CEP + hb_eol() + ;
+        "UF (C): " + C_UF + hb_eol() + ;
+        "Telefone (C): " + C_PHONE + hb_eol() + ;
+        "Valor (N): " + LTrim(Str(N_AMOUNT, 15, 2)) + hb_eol() + ;
+        "Código (C): " + C_CODE, O_PARENT_FORM)
+ENDIF
+
 HBNAP_FORMS_DESTROY(O_FORM)
 RETURN
 
@@ -133,6 +169,8 @@ LOCAL V_ERRORS := VALIDA_FORM(O_FORM, V_FIELDS)
 LOCAL C_TEXT, N_I
 
 IF Empty(V_ERRORS)
+    // Form --> variables (converted to the type of each variable)
+    HBNAP_FORMS_BIND_STORE(O_FORM)
     HBNAP_FORMS_STOP_MODAL(O_FORM, 1)
 ELSE
     C_TEXT := "Corrija os seguintes campos:" + hb_eol()
@@ -228,16 +266,19 @@ NEXT
 RETURN ""
 
 ********************************
+// The date format comes from the application settings (SET DATE, SET CENTURY)
 STAT FUNC VALIDA_DATA(C_TEXT)
 ********************************
+LOCAL C_FORMAT := Set(_SET_DATEFORMAT)
 LOCAL D_DATE
 
-IF Len(SO_DIGITOS(C_TEXT)) != 8
-    RETURN "Data incompleta (dd/mm/aaaa)"
+// As many digits as the format (dd/mm/yyyy --> 8)
+IF Len(SO_DIGITOS(C_TEXT)) != Len(C_FORMAT) - Len(StrTran(StrTran(StrTran(Lower(C_FORMAT), "d", ""), "m", ""), "y", ""))
+    RETURN "Data incompleta (" + Lower(C_FORMAT) + ")"
 ENDIF
 
 // Empty date if the day/month doesn't exist (31/02/2024)
-D_DATE := hb_CToD(C_TEXT, "dd/mm/yyyy")
+D_DATE := CToD(C_TEXT)
 IF Empty(D_DATE)
     RETURN "Data inexistente"
 ENDIF
