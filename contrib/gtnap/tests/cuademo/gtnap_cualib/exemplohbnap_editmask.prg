@@ -95,6 +95,10 @@ FOR N_I := 1 TO Len(V_FIELDS)
     HBNAP_FORMS_ONCHANGE(O_FORM, V_FIELDS[N_I][FLD_CELL], ONCHANGE_BLOCK(O_FORM, V_FIELDS[N_I]))
 NEXT
 
+// [DOWN] in date fields: calendar under the edit. Only when the edit has the focus
+HBNAP_FORMS_ONKEY(O_FORM, "birth", HBNAP_KEY_DOWN, 0, {|| SELECIONAR_DATA(O_FORM, V_FIELDS[AScan(V_FIELDS, {|F| F[FLD_CELL] == "birth" })]) })
+HBNAP_FORMS_ONKEY(O_FORM, "reg", HBNAP_KEY_DOWN, 0, {|| SELECIONAR_DATA(O_FORM, V_FIELDS[AScan(V_FIELDS, {|F| F[FLD_CELL] == "reg" })]) })
+
 // Initial state of error icons (OnChange is not launched by HBNAP_FORMS_BIND)
 VALIDA_FORM(O_FORM, V_FIELDS)
 
@@ -179,6 +183,36 @@ ELSE
     NEXT
     INFO_MESSAGE_BOX(C_TEXT, O_FORM)
 ENDIF
+RETURN NIL
+
+********************************
+// Calendar popup (DateView.nfm) under the date edit. [ESC] ignores the date, [RETURN] assigns it
+STAT FUNC SELECIONAR_DATA(O_FORM, V_FIELD)
+********************************
+LOCAL C_CELL := V_FIELD[FLD_CELL]
+LOCAL V_FRAME := HBNAP_FORMS_CONTROL_FRAME(O_FORM, C_CELL)   // { x, y, width, height } in screen
+LOCAL O_POPUP := HBNAP_FORMS_LOAD(DIRET_FORMS() + "DateView.nfm", DIRET_FORMS(), hb_bitOr(HBNAP_FORMS_POPUP, HBNAP_FORMS_CLOSE_ON_ESC, HBNAP_FORMS_CLOSE_ON_RETURN))
+LOCAL D_DATE := CToD(HBNAP_FORMS_GET_TEXT(O_FORM, C_CELL))
+
+// Empty or invalid date in the edit: the calendar starts in today
+IF Empty(D_DATE)
+    D_DATE := Date()
+ENDIF
+
+// The DateView is mapped to a date variable
+HBNAP_FORMS_BIND(O_POPUP, { { "date", @D_DATE } })
+
+// Just under the edit
+HBNAP_FORMS_ORIGIN(O_POPUP, V_FRAME[1], V_FRAME[2] + V_FRAME[4])
+
+IF HBNAP_FORMS_MODAL(O_POPUP, O_FORM) == HBNAP_CLOSED_BY_RETURN
+    HBNAP_FORMS_BIND_STORE(O_POPUP)
+    HBNAP_FORMS_SET_TEXT(O_FORM, C_CELL, DToC(D_DATE))
+    // HBNAP_FORMS_SET_TEXT doesn't launch OnChange
+    VALIDA_CAMPO(O_FORM, V_FIELD, HBNAP_FORMS_GET_TEXT(O_FORM, C_CELL))
+ENDIF
+
+HBNAP_FORMS_DESTROY(O_POPUP)
 RETURN NIL
 
 ********************************
