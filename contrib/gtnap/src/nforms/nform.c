@@ -4,9 +4,12 @@
 #include <nflib/fform.h>
 #include <nflib/flayout.h>
 #include <gui/button.h>
+#include <gui/cell.h>
 #include <gui/combo.h>
+#include <gui/dateview.h>
 #include <gui/edit.h>
 #include <gui/guicontrol.h>
+#include <gui/imageview.h>
 #include <gui/label.h>
 #include <gui/layout.h>
 #include <gui/listbox.h>
@@ -16,9 +19,11 @@
 #include <gui/progress.h>
 #include <gui/tabs.h>
 #include <gui/textview.h>
+#include <gui/view.h>
 #include <gui/window.h>
 #include <geom2d/r2d.h>
 #include <core/heap.h>
+#include <core/mask.h>
 #include <core/strings.h>
 #include <core/stream.h>
 #include <sewer/bmath.h>
@@ -94,7 +99,34 @@ Window *nform_window(const NForm *form, const uint32_t flags, const char_t *reso
 
 /*---------------------------------------------------------------------------*/
 
-void nform_set_control_str(NForm *form, const char_t *cell_name, const char_t *value)
+static int32_t i_index_of(const char_t *value, const uint32_t n, const char_t *(*func_text)(const void *, const uint32_t), const void *control)
+{
+    uint32_t i;
+    for (i = 0; i < n; ++i)
+    {
+        if (str_equ_c(func_text(control, i), value) == TRUE)
+            return (int32_t)i;
+    }
+    return -1;
+}
+
+/*---------------------------------------------------------------------------*/
+
+static const char_t *i_popup_text(const void *popup, const uint32_t index)
+{
+    return popup_get_text(cast_const(popup, PopUp), index);
+}
+
+/*---------------------------------------------------------------------------*/
+
+static const char_t *i_listbox_text(const void *listbox, const uint32_t index)
+{
+    return listbox_get_text(cast_const(listbox, ListBox), index);
+}
+
+/*---------------------------------------------------------------------------*/
+
+bool_t nform_set_control_str(NForm *form, const char_t *cell_name, const char_t *value)
 {
     GuiControl *control = NULL;
     cassert_no_null(form);
@@ -108,29 +140,53 @@ void nform_set_control_str(NForm *form, const char_t *cell_name, const char_t *v
         Edit *edit = guicontrol_edit(control);
         Combo *combo = guicontrol_combo(control);
         TextView *text = guicontrol_textview(control);
+        PopUp *popup = guicontrol_popup(control);
+        ListBox *listbox = guicontrol_listbox(control);
 
         if (button != NULL)
         {
             button_text(button, value);
+            return TRUE;
         }
         else if (label != NULL)
         {
             label_text(label, value);
+            return TRUE;
         }
         else if (edit != NULL)
         {
             edit_text(edit, value);
+            return TRUE;
         }
         else if (combo != NULL)
         {
             combo_text(combo, value);
+            return TRUE;
         }
         else if (text != NULL)
         {
             textview_clear(text);
             textview_writef(text, value);
+            return TRUE;
+        }
+        /* PopUp/ListBox: select the item with the same text */
+        else if (popup != NULL)
+        {
+            int32_t index = i_index_of(value, popup_count(popup), i_popup_text, popup);
+            if (index >= 0)
+                popup_selected(popup, (uint32_t)index);
+            return (bool_t)(index >= 0);
+        }
+        else if (listbox != NULL)
+        {
+            int32_t index = i_index_of(value, listbox_count(listbox), i_listbox_text, listbox);
+            if (index >= 0)
+                listbox_select(listbox, (uint32_t)index, TRUE);
+            return (bool_t)(index >= 0);
         }
     }
+
+    return FALSE;
 }
 
 /*---------------------------------------------------------------------------*/
@@ -152,7 +208,7 @@ void nform_add_control_str(NForm *form, const char_t *cell_name, const char_t *v
 
 /*---------------------------------------------------------------------------*/
 
-void nform_set_control_bool(NForm *form, const char_t *cell_name, const bool_t value)
+bool_t nform_set_control_bool(NForm *form, const char_t *cell_name, const bool_t value)
 {
     GuiControl *control = NULL;
     cassert_no_null(form);
@@ -163,13 +219,70 @@ void nform_set_control_bool(NForm *form, const char_t *cell_name, const bool_t v
     {
         Button *button = guicontrol_button(control);
         if (button != NULL)
+        {
             button_state(button, value == TRUE ? ekGUI_ON : ekGUI_OFF);
+            return TRUE;
+        }
     }
+
+    return FALSE;
 }
 
 /*---------------------------------------------------------------------------*/
 
-void nform_set_control_int(NForm *form, const char_t *cell_name, const int32_t value)
+static uint32_t i_one_based(const int64_t value, const uint32_t n)
+{
+    uint32_t v = 0;
+    cassert(n > 0);
+    if (value > 0)
+        v = value > (int64_t)n ? n - 1 : (uint32_t)value - 1;
+    return v;
+}
+
+/*---------------------------------------------------------------------------*/
+
+static const Mask *i_number_mask(GuiControl *control, Edit **edit, Combo **combo)
+{
+    const Mask *mask = NULL;
+    cassert_no_null(edit);
+    cassert_no_null(combo);
+    *edit = guicontrol_edit(control);
+    *combo = guicontrol_combo(control);
+    if (*edit != NULL)
+        mask = edit_get_mask(*edit);
+    else if (*combo != NULL)
+        mask = combo_get_mask(*combo);
+
+    if (mask != NULL && mask_is_number(mask) == TRUE)
+        return mask;
+    return NULL;
+}
+
+/*---------------------------------------------------------------------------*/
+
+static void i_text_control(Label *label, Edit *edit, Combo *combo, const char_t *text)
+{
+    if (label != NULL)
+        label_text(label, text);
+    else if (edit != NULL)
+        edit_text(edit, text);
+    else if (combo != NULL)
+        combo_text(combo, text);
+}
+
+/*---------------------------------------------------------------------------*/
+
+static const char_t *i_control_text(Edit *edit, Combo *combo)
+{
+    if (edit != NULL)
+        return edit_get_text(edit);
+    cassert_no_null(combo);
+    return combo_get_text(combo, UINT32_MAX);
+}
+
+/*---------------------------------------------------------------------------*/
+
+bool_t nform_set_control_int(NForm *form, const char_t *cell_name, const int64_t value)
 {
     GuiControl *control = NULL;
     cassert_no_null(form);
@@ -179,68 +292,64 @@ void nform_set_control_int(NForm *form, const char_t *cell_name, const int32_t v
     if (control != NULL)
     {
         Label *label = guicontrol_label(control);
-        Edit *edit = guicontrol_edit(control);
         PopUp *popup = guicontrol_popup(control);
         ListBox *listbox = guicontrol_listbox(control);
         Tabs *tabs = guicontrol_tabs(control);
+        Button *button = guicontrol_button(control);
+        Edit *edit = NULL;
+        Combo *combo = NULL;
+        const Mask *mask = i_number_mask(control, &edit, &combo);
 
-        if (label != NULL)
+        if (label != NULL || edit != NULL || combo != NULL)
         {
-            char_t text[32];
-            bstd_sprintf(text, sizeof(text), "%d", value);
-            label_text(label, text);
+            char_t text[256];
+            bool_t ok = TRUE;
+            /* Numeric mask: the mask knows the format (separators, decimals, symbols) */
+            if (mask != NULL)
+                ok = mask_number_format(mask, (real64_t)value, text, sizeof(text));
+            else
+                bstd_sprintf(text, sizeof(text), "%" PRId64, value);
+
+            if (ok == TRUE)
+                i_text_control(label, edit, combo, text);
+            return ok;
         }
-        else if (edit != NULL)
-        {
-            char_t text[32];
-            bstd_sprintf(text, sizeof(text), "%d", value);
-            edit_text(edit, text);
-        }
+        /* PopUp, ListBox, Tabs: 1-based index */
         else if (popup != NULL)
         {
             uint32_t n = popup_count(popup);
             if (n > 0)
-            {
-                uint32_t v = 0;
-                if (value > 0)
-                    v = (uint32_t)value - 1;
-                if (v >= n)
-                    v = n - 1;
-                popup_selected(popup, v);
-            }
+                popup_selected(popup, i_one_based(value, n));
+            return TRUE;
         }
         else if (listbox != NULL)
         {
             uint32_t n = listbox_count(listbox);
             if (n > 0)
-            {
-                uint32_t v = 0;
-                if (value > 0)
-                    v = (uint32_t)value - 1;
-                if (v >= n)
-                    v = n - 1;
-                listbox_select(listbox, v, TRUE);
-            }
+                listbox_select(listbox, i_one_based(value, n), TRUE);
+            return TRUE;
         }
         else if (tabs != NULL)
         {
             uint32_t n = tabs_count(tabs);
             if (n > 0)
-            {
-                uint32_t v = 0;
-                if (value > 0)
-                    v = (uint32_t)value - 1;
-                if (v >= n)
-                    v = n - 1;
-                tabs_selected(tabs, v);
-            }
+                tabs_selected(tabs, i_one_based(value, n));
+            return TRUE;
+        }
+        /* Check: 0 Off, other On */
+        else if (button != NULL)
+        {
+            button_state(button, value != 0 ? ekGUI_ON : ekGUI_OFF);
+            return TRUE;
         }
     }
+
+    return FALSE;
 }
 
 /*---------------------------------------------------------------------------*/
 
-void nform_set_control_real(NForm *form, const char_t *cell_name, const real32_t value)
+bool_t nform_set_control_real(NForm *form, const char_t *cell_name, const real64_t value, const uint32_t decimals)
 {
     GuiControl *control = NULL;
     cassert_no_null(form);
@@ -251,17 +360,96 @@ void nform_set_control_real(NForm *form, const char_t *cell_name, const real32_t
     {
         Slider *slider = guicontrol_slider(control);
         Progress *progress = guicontrol_progress(control);
+        Label *label = guicontrol_label(control);
+        Edit *edit = NULL;
+        Combo *combo = NULL;
+        const Mask *mask = i_number_mask(control, &edit, &combo);
         if (slider != NULL)
         {
-            real32_t cvalue = bmath_clampf(value, 0, 1);
+            real32_t cvalue = bmath_clampf((real32_t)value, 0, 1);
             slider_value(slider, cvalue);
+            return TRUE;
         }
         else if (progress != NULL)
         {
-            real32_t cvalue = bmath_clampf(value, 0, 1);
+            real32_t cvalue = bmath_clampf((real32_t)value, 0, 1);
             progress_value(progress, cvalue);
+            return TRUE;
+        }
+        else if (label != NULL || edit != NULL || combo != NULL)
+        {
+            char_t text[256];
+            bool_t ok = TRUE;
+
+            /* Numeric mask: the mask knows the format (separators, decimals, symbols) */
+            if (mask != NULL)
+                ok = mask_number_format(mask, value, text, sizeof(text));
+            /* No mask: '.' decimal separator and fixed decimals */
+            else if (decimals != UINT32_MAX)
+                bstd_sprintf(text, sizeof(text), "%.*f", (int)decimals, value);
+            /* No mask, no decimals: 15 significant digits (real64_t precision) */
+            else
+                bstd_sprintf(text, sizeof(text), "%.15g", value);
+
+            if (ok == TRUE)
+                i_text_control(label, edit, combo, text);
+            return ok;
         }
     }
+
+    return FALSE;
+}
+
+/*---------------------------------------------------------------------------*/
+
+bool_t nform_set_control_date(NForm *form, const char_t *cell_name, const Date *date)
+{
+    GuiControl *control = NULL;
+    cassert_no_null(form);
+    cassert_no_null(form->fform);
+    cassert_no_null(form->glayout);
+    cassert_no_null(date);
+    control = flayout_search_gui_control(form->fform->layout, form->glayout, cell_name);
+    if (control != NULL)
+    {
+        DateView *view = guicontrol_dateview(control);
+        if (view != NULL)
+        {
+            dateview_select(view, date);
+            return TRUE;
+        }
+    }
+
+    return FALSE;
+}
+
+/*---------------------------------------------------------------------------*/
+
+bool_t nform_set_control_mask(NForm *form, const char_t *cell_name, const Mask *mask)
+{
+    GuiControl *control = NULL;
+    cassert_no_null(form);
+    cassert_no_null(form->fform);
+    cassert_no_null(form->glayout);
+    control = flayout_search_gui_control(form->fform->layout, form->glayout, cell_name);
+    if (control != NULL)
+    {
+        Edit *edit = guicontrol_edit(control);
+        Combo *combo = guicontrol_combo(control);
+
+        if (edit != NULL)
+        {
+            edit_mask(edit, mask);
+            return TRUE;
+        }
+        else if (combo != NULL)
+        {
+            combo_mask(combo, mask);
+            return TRUE;
+        }
+    }
+
+    return FALSE;
 }
 
 /*---------------------------------------------------------------------------*/
@@ -322,6 +510,8 @@ bool_t nform_get_control_str(const NForm *form, const char_t *cell_name, const c
         Edit *edit = guicontrol_edit(control);
         Combo *combo = guicontrol_combo(control);
         TextView *text = guicontrol_textview(control);
+        PopUp *popup = guicontrol_popup(control);
+        ListBox *listbox = guicontrol_listbox(control);
         if (edit != NULL)
         {
             *value = edit_get_text(edit);
@@ -336,6 +526,24 @@ bool_t nform_get_control_str(const NForm *form, const char_t *cell_name, const c
         {
             *value = textview_get_text(text);
             return TRUE;
+        }
+        /* PopUp/ListBox: text of the selected item */
+        else if (popup != NULL)
+        {
+            if (popup_count(popup) > 0)
+            {
+                *value = popup_get_text(popup, popup_get_selected(popup));
+                return TRUE;
+            }
+        }
+        else if (listbox != NULL)
+        {
+            uint32_t sel = listbox_get_selected(listbox);
+            if (sel < listbox_count(listbox))
+            {
+                *value = listbox_get_text(listbox, sel);
+                return TRUE;
+            }
         }
     }
 
@@ -368,7 +576,7 @@ bool_t nform_get_control_bool(const NForm *form, const char_t *cell_name, bool_t
 
 /*---------------------------------------------------------------------------*/
 
-bool_t nform_get_control_int(const NForm *form, const char_t *cell_name, int32_t *value)
+bool_t nform_get_control_int(const NForm *form, const char_t *cell_name, int64_t *value)
 {
     GuiControl *control = NULL;
     cassert_no_null(form);
@@ -378,47 +586,59 @@ bool_t nform_get_control_int(const NForm *form, const char_t *cell_name, int32_t
     control = flayout_search_gui_control(form->fform->layout, form->glayout, cell_name);
     if (control != NULL)
     {
-        Edit *edit = guicontrol_edit(control);
         PopUp *popup = guicontrol_popup(control);
         ListBox *listbox = guicontrol_listbox(control);
         Tabs *tabs = guicontrol_tabs(control);
+        Button *button = guicontrol_button(control);
+        Edit *edit = NULL;
+        Combo *combo = NULL;
+        const Mask *mask = i_number_mask(control, &edit, &combo);
 
-        if (edit != NULL)
+        if (edit != NULL || combo != NULL)
         {
-            const char_t *text = edit_get_text(edit);
-            bool_t error = FALSE;
-            int32_t v = str_to_i32(text, 10, &error);
-            if (error == FALSE)
+            const char_t *text = i_control_text(edit, combo);
+            /* Numeric mask: the mask knows the format (separators, decimals, symbols) */
+            if (mask != NULL)
             {
-                *value = v;
-                return TRUE;
+                real64_t rvalue = 0;
+                if (mask_number_value(mask, text, &rvalue) == TRUE)
+                {
+                    *value = (int64_t)bmath_roundd(rvalue);
+                    return TRUE;
+                }
+            }
+            else
+            {
+                bool_t error = FALSE;
+                int64_t v = str_to_i64(text, 10, &error);
+                if (error == FALSE)
+                {
+                    *value = v;
+                    return TRUE;
+                }
             }
         }
+        /* PopUp, ListBox, Tabs: 1-based index (0 if empty) */
         else if (popup != NULL)
         {
-            if (popup_count(popup) > 0)
-                *value = (int32_t)popup_get_selected(popup) + 1;
-            else
-                *value = 0;
-
+            *value = popup_count(popup) > 0 ? (int64_t)popup_get_selected(popup) + 1 : 0;
             return TRUE;
         }
         else if (listbox != NULL)
         {
-            if (listbox_count(listbox) > 0)
-                *value = (int32_t)listbox_get_selected(listbox) + 1;
-            else
-                *value = 0;
-
+            uint32_t sel = listbox_get_selected(listbox);
+            *value = sel < listbox_count(listbox) ? (int64_t)sel + 1 : 0;
             return TRUE;
         }
         else if (tabs != NULL)
         {
-            if (tabs_count(tabs) > 0)
-                *value = (int32_t)tabs_get_selected(tabs) + 1;
-            else
-                *value = 0;
-
+            *value = tabs_count(tabs) > 0 ? (int64_t)tabs_get_selected(tabs) + 1 : 0;
+            return TRUE;
+        }
+        /* Check: 0 Off, 1 On */
+        else if (button != NULL)
+        {
+            *value = button_get_state(button) == ekGUI_OFF ? 0 : 1;
             return TRUE;
         }
     }
@@ -428,7 +648,7 @@ bool_t nform_get_control_int(const NForm *form, const char_t *cell_name, int32_t
 
 /*---------------------------------------------------------------------------*/
 
-bool_t nform_get_control_real(const NForm *form, const char_t *cell_name, real32_t *value)
+bool_t nform_get_control_real(const NForm *form, const char_t *cell_name, real64_t *value)
 {
     GuiControl *control = NULL;
     cassert_no_null(form);
@@ -439,15 +659,57 @@ bool_t nform_get_control_real(const NForm *form, const char_t *cell_name, real32
     if (control != NULL)
     {
         Slider *slider = guicontrol_slider(control);
-        Progress *progress = guicontrol_progress(control);
+        Edit *edit = NULL;
+        Combo *combo = NULL;
+        const Mask *mask = i_number_mask(control, &edit, &combo);
         if (slider != NULL)
         {
-            *value = slider_get_value(slider);
+            *value = (real64_t)slider_get_value(slider);
             return TRUE;
         }
-        else if (progress != NULL)
+        else if (edit != NULL || combo != NULL)
         {
-            *value = .5f;
+            const char_t *text = i_control_text(edit, combo);
+
+            /* Numeric mask: the mask knows the format (separators, decimals, symbols) */
+            if (mask != NULL)
+            {
+                return mask_number_value(mask, text, value);
+            }
+            /* No mask: '.' decimal separator */
+            else
+            {
+                bool_t error = FALSE;
+                real64_t rvalue = str_to_r64(text, &error);
+                if (error == FALSE)
+                {
+                    *value = rvalue;
+                    return TRUE;
+                }
+            }
+        }
+    }
+
+    return FALSE;
+}
+
+/*---------------------------------------------------------------------------*/
+
+bool_t nform_get_control_date(const NForm *form, const char_t *cell_name, Date *date)
+{
+    GuiControl *control = NULL;
+    cassert_no_null(form);
+    cassert_no_null(form->fform);
+    cassert_no_null(form->glayout);
+    cassert_no_null(date);
+    control = flayout_search_gui_control(form->fform->layout, form->glayout, cell_name);
+    if (control != NULL)
+    {
+        DateView *view = guicontrol_dateview(control);
+        if (view != NULL)
+        {
+            *date = dateview_selected(view);
+            return TRUE;
         }
     }
 
@@ -500,6 +762,8 @@ bool_t nform_set_listener(NForm *form, const char_t *cell_name, Listener *listen
     {
         Button *button = guicontrol_button(control);
         Tabs *tabs = guicontrol_tabs(control);
+        Edit *edit = guicontrol_edit(control);
+        Combo *combo = guicontrol_combo(control);
         if (button != NULL)
         {
             button_OnClick(button, listener);
@@ -508,7 +772,80 @@ bool_t nform_set_listener(NForm *form, const char_t *cell_name, Listener *listen
         else if (tabs != NULL)
         {
             tabs_OnSelect(tabs, listener);
+            return TRUE;
         }
+        else if (edit != NULL)
+        {
+            edit_OnChange(edit, listener);
+            return TRUE;
+        }
+        else if (combo != NULL)
+        {
+            combo_OnChange(combo, listener);
+            return TRUE;
+        }
+    }
+
+    return FALSE;
+}
+
+/*---------------------------------------------------------------------------*/
+
+bool_t nform_set_cell_visible(NForm *form, const char_t *cell_name, const bool_t visible)
+{
+    Layout *layout = NULL;
+    uint32_t col = UINT32_MAX, row = UINT32_MAX;
+    cassert_no_null(form);
+    cassert_no_null(form->fform);
+    cassert_no_null(form->glayout);
+    layout = flayout_search_cell_location(form->fform->layout, form->glayout, cell_name, &col, &row);
+    if (layout != NULL)
+    {
+        Cell *cell = layout_cell(layout, col, row);
+        cell_visible(cell, visible);
+        return TRUE;
+    }
+
+    return FALSE;
+}
+
+/*---------------------------------------------------------------------------*/
+
+bool_t nform_set_control_tooltip(NForm *form, const char_t *cell_name, const char_t *text)
+{
+    GuiControl *control = NULL;
+    cassert_no_null(form);
+    cassert_no_null(form->fform);
+    cassert_no_null(form->glayout);
+    control = flayout_search_gui_control(form->fform->layout, form->glayout, cell_name);
+    if (control != NULL)
+    {
+        Button *button = guicontrol_button(control);
+        Edit *edit = guicontrol_edit(control);
+        Combo *combo = guicontrol_combo(control);
+        PopUp *popup = guicontrol_popup(control);
+        Slider *slider = guicontrol_slider(control);
+        ImageView *image = guicontrol_imageview(control);
+        View *view = guicontrol_view(control);
+
+        if (button != NULL)
+            button_tooltip(button, text);
+        else if (edit != NULL)
+            edit_tooltip(edit, text);
+        else if (combo != NULL)
+            combo_tooltip(combo, text);
+        else if (popup != NULL)
+            popup_tooltip(popup, text);
+        else if (slider != NULL)
+            slider_tooltip(slider, text);
+        else if (image != NULL)
+            imageview_tooltip(image, text);
+        else if (view != NULL)
+            view_tooltip(view, text);
+        else
+            return FALSE;
+
+        return TRUE;
     }
 
     return FALSE;
@@ -531,6 +868,16 @@ R2Df nform_get_control_frame(NForm *form, const char_t *cell_name, Window *windo
     }
 
     return kR2D_ZEROf;
+}
+
+/*---------------------------------------------------------------------------*/
+
+GuiControl *nform_get_control(const NForm *form, const char_t *cell_name)
+{
+    cassert_no_null(form);
+    cassert_no_null(form->fform);
+    cassert_no_null(form->glayout);
+    return flayout_search_gui_control(form->fform->layout, form->glayout, cell_name);
 }
 
 /*---------------------------------------------------------------------------*/

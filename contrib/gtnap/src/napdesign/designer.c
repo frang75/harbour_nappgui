@@ -77,6 +77,7 @@ struct _designer_t
     Cell *run_form_cell;
     Cell *resize_form_cell;
     Cell *add_form_cell;
+    Cell *duplicate_form_cell;
     Cell *skeleton_form_cell;
     Cell *remove_form_cell;
     Cell *rename_form_cell;
@@ -93,6 +94,7 @@ struct _designer_t
     MenuItem *show_widgets_item;
     MenuItem *show_inspectr_item;
     MenuItem *show_propedit_item;
+    MenuItem *duplicate_form_item;
     MenuItem *layout_skeleton_item;
     MenuItem *cut_item;
     MenuItem *copy_item;
@@ -205,6 +207,7 @@ static void i_update_form_controls(Designer *app, const bool_t enable)
     bool_t enable_run = FALSE;
     bool_t enable_remove = FALSE;
     bool_t enable_rename = FALSE;
+    bool_t enable_duplicate = FALSE;
     cassert_no_null(app);
 
     if (enable == TRUE)
@@ -216,6 +219,7 @@ static void i_update_form_controls(Designer *app, const bool_t enable)
             enable_run = TRUE;
             enable_remove = TRUE;
             enable_rename = TRUE;
+            enable_duplicate = (bool_t)(arrpt_get(app->forms, app->config.sel_form, DForm) != NULL);
         }
     }
 
@@ -231,6 +235,8 @@ static void i_update_form_controls(Designer *app, const bool_t enable)
     cell_enabled(app->run_form_cell, enable_run);
     cell_enabled(app->resize_form_cell, enable_run);
     cell_enabled(app->add_form_cell, enable);
+    cell_enabled(app->duplicate_form_cell, enable_duplicate);
+    menuitem_enabled(app->duplicate_form_item, enable_duplicate);
     cell_enabled(app->skeleton_form_cell, enable_run);
     cell_enabled(app->remove_form_cell, enable_remove);
     cell_enabled(app->rename_form_cell, enable_rename);
@@ -464,6 +470,45 @@ static void i_OnAddFormClick(Designer *app, Event *e)
 
 /*---------------------------------------------------------------------------*/
 
+static void i_OnDuplicateFormClick(Designer *app, Event *e)
+{
+    cassert_no_null(app);
+    unref(e);
+    if (app->config.sel_form != UINT32_MAX)
+    {
+        const DForm *form = arrpt_get(app->forms, app->config.sel_form, DForm);
+        if (form != NULL)
+        {
+            const char_t *name = i_list_text(app->form_list, app->config.sel_form);
+            String *filename = str_printf("%s_copy", name);
+            uint32_t i = 2;
+            uint32_t pos = UINT32_MAX;
+            DForm *cform = NULL;
+
+            while (i_exists_form_name(app, tc(filename)) == TRUE)
+            {
+                str_destroy(&filename);
+                filename = str_printf("%s_copy%d", name, i);
+                i += 1;
+            }
+
+            /* The copy is inserted just below the original form */
+            pos = app->config.sel_form + 1;
+            cform = dform_copy(form);
+            cassert(listbox_count(app->form_list) == arrpt_size(app->forms, DForm));
+            listbox_ins_elem(app->form_list, pos, tc(filename), NULL);
+            arrpt_insert(app->forms, pos, cform, DForm);
+            listbox_select(app->form_list, pos, TRUE);
+            app->config.sel_form = pos;
+            i_open_form(app, pos);
+            i_update_form_controls(app, TRUE);
+            str_destroy(&filename);
+        }
+    }
+}
+
+/*---------------------------------------------------------------------------*/
+
 static void i_OnPropsFormClick(Designer *app, Event *e)
 {
     DForm *form = NULL;
@@ -487,7 +532,7 @@ static void i_OnPropsFormClick(Designer *app, Event *e)
         else if (i_exists_form_name(app, tc(filename)) == FALSE)
         {
             String *oldpath = str_cpath("%s/%s.%s", tc(app->config.folder_path), name, i_FILE_EXT);
-            bool_t renamed = FALSE;
+            bool_t renamed = TRUE;
             if (hfile_exists(tc(oldpath), NULL) == TRUE)
             {
                 String *newpath = str_cpath("%s/%s.%s", tc(app->config.folder_path), tc(filename), i_FILE_EXT);
@@ -711,10 +756,11 @@ static void i_OnRedoClick(Designer *app, Event *e)
 
 static Layout *i_tools_layout(Designer *app)
 {
-    Layout *layout = layout_create(14, 1);
+    Layout *layout = layout_create(19, 1);
     Button *button1 = button_flat();
     Button *button2 = button_flat();
     Button *button3 = button_flat();
+    Button *button14 = button_flat();
     Button *button4 = button_flat();
     Button *button5 = button_flat();
     Button *button6 = button_flat();
@@ -725,10 +771,15 @@ static Layout *i_tools_layout(Designer *app)
     Button *button11 = button_flat();
     Button *button12 = button_flat();
     Button *button13 = button_flat();
+    Line *line1 = line_vertical();
+    Line *line2 = line_vertical();
+    Line *line3 = line_vertical();
+    Line *line4 = line_vertical();
     cassert_no_null(app);
     button_image(button1, cast_const(OPEN_PNG, Image));
     button_image(button2, cast_const(SAVE_PNG, Image));
     button_image(button3, cast_const(NEW_PNG, Image));
+    button_image(button14, cast_const(DUPLICATE24_PNG, Image));
     button_image(button4, cast_const(PROPS_PNG, Image));
     button_image(button5, cast_const(SHOW_PNG, Image));
     button_image(button6, cast_const(RESIZE24_PNG, Image));
@@ -742,6 +793,7 @@ static Layout *i_tools_layout(Designer *app)
     button_hpadding(button1, 6);
     button_hpadding(button2, 6);
     button_hpadding(button3, 6);
+    button_hpadding(button14, 6);
     button_hpadding(button4, 6);
     button_hpadding(button5, 6);
     button_hpadding(button6, 6);
@@ -755,6 +807,7 @@ static Layout *i_tools_layout(Designer *app)
     button_vpadding(button1, 6);
     button_vpadding(button2, 6);
     button_vpadding(button3, 6);
+    button_vpadding(button14, 6);
     button_vpadding(button4, 6);
     button_vpadding(button5, 6);
     button_vpadding(button6, 6);
@@ -768,6 +821,7 @@ static Layout *i_tools_layout(Designer *app)
     button_OnClick(button1, listener(app, i_OnOpenFormsClick, Designer));
     button_OnClick(button2, listener(app, i_OnSaveFormsClick, Designer));
     button_OnClick(button3, listener(app, i_OnAddFormClick, Designer));
+    button_OnClick(button14, listener(app, i_OnDuplicateFormClick, Designer));
     button_OnClick(button4, listener(app, i_OnPropsFormClick, Designer));
     button_OnClick(button5, listener(app, i_OnSimulateClick, Designer));
     button_OnClick(button6, listener(app, i_OnResizableClick, Designer));
@@ -781,6 +835,7 @@ static Layout *i_tools_layout(Designer *app)
     button_tooltip(button1, gui_text(TOOLBAR_OPEN));
     button_tooltip(button2, gui_text(TOOLBAR_SAVE));
     button_tooltip(button3, gui_text(TOOLBAR_NEW));
+    button_tooltip(button14, gui_text(TOOLBAR_DUPLICATE));
     button_tooltip(button4, gui_text(TOOLBAR_PROPS));
     button_tooltip(button5, gui_text(TOOLBAR_SIMULATE));
     button_tooltip(button6, gui_text(TOOLBAR_RESIZABLE));
@@ -794,35 +849,41 @@ static Layout *i_tools_layout(Designer *app)
     layout_button(layout, button1, 0, 0);
     layout_button(layout, button2, 1, 0);
     layout_button(layout, button3, 2, 0);
-    layout_button(layout, button4, 3, 0);
-    layout_button(layout, button5, 4, 0);
-    layout_button(layout, button6, 5, 0);
-    layout_button(layout, button7, 6, 0);
-    layout_button(layout, button8, 7, 0);
-    layout_button(layout, button9, 8, 0);
-    layout_button(layout, button10, 9, 0);
-    layout_button(layout, button11, 10, 0);
-    layout_button(layout, button12, 11, 0);
-    layout_button(layout, button13, 12, 0);
+    layout_button(layout, button14, 3, 0);
+    layout_button(layout, button4, 4, 0);
+    layout_button(layout, button5, 5, 0);
+    layout_button(layout, button6, 6, 0);
+    layout_button(layout, button7, 8, 0);
+    layout_button(layout, button8, 10, 0);
+    layout_button(layout, button9, 12, 0);
+    layout_button(layout, button10, 13, 0);
+    layout_button(layout, button11, 14, 0);
+    layout_button(layout, button12, 16, 0);
+    layout_button(layout, button13, 17, 0);
     layout_margin4(layout, 0, 0, 0, 10);
-    layout_hexpand(layout, 13);
-    layout_hmargin(layout, 5, 15);
-    layout_hmargin(layout, 6, 15);
-    layout_hmargin(layout, 7, 15);
-    layout_hmargin(layout, 10, 15);
+    line_length(line1, 24);
+    line_length(line2, 24);
+    line_length(line3, 24);
+    line_length(line4, 24);
+    layout_line(layout, line1, 7, 0);
+    layout_line(layout, line2, 9, 0);
+    layout_line(layout, line3, 11, 0);
+    layout_line(layout, line4, 15, 0);
+    layout_hexpand(layout, 18);
     app->open_form_cell = layout_cell(layout, 0, 0);
     app->save_form_cell = layout_cell(layout, 1, 0);
     app->add_form_cell = layout_cell(layout, 2, 0);
-    app->rename_form_cell = layout_cell(layout, 3, 0);
-    app->run_form_cell = layout_cell(layout, 4, 0);
-    app->resize_form_cell = layout_cell(layout, 5, 0);
-    app->skeleton_form_cell = layout_cell(layout, 6, 0);
-    app->remove_form_cell = layout_cell(layout, 7, 0);
-    app->cut_cell = layout_cell(layout, 8, 0);
-    app->copy_cell = layout_cell(layout, 9, 0);
-    app->paste_cell = layout_cell(layout, 10, 0);
-    app->undo_cell = layout_cell(layout, 11, 0);
-    app->redo_cell = layout_cell(layout, 12, 0);
+    app->duplicate_form_cell = layout_cell(layout, 3, 0);
+    app->rename_form_cell = layout_cell(layout, 4, 0);
+    app->run_form_cell = layout_cell(layout, 5, 0);
+    app->resize_form_cell = layout_cell(layout, 6, 0);
+    app->skeleton_form_cell = layout_cell(layout, 8, 0);
+    app->remove_form_cell = layout_cell(layout, 10, 0);
+    app->cut_cell = layout_cell(layout, 12, 0);
+    app->copy_cell = layout_cell(layout, 13, 0);
+    app->paste_cell = layout_cell(layout, 14, 0);
+    app->undo_cell = layout_cell(layout, 16, 0);
+    app->redo_cell = layout_cell(layout, 17, 0);
     return layout;
 }
 
@@ -1530,24 +1591,30 @@ static Menu *i_file_menu(Designer *app)
     MenuItem *item2 = menuitem_create();
     MenuItem *item3 = menuitem_create();
     MenuItem *item4 = menuitem_create();
+    MenuItem *item5 = menuitem_create();
     cassert_no_null(app);
     menuitem_text(item1, gui_text(TOOLBAR_NEW_FORM));
     menuitem_text(item2, gui_text(TOOLBAR_OPEN));
     menuitem_text(item3, gui_text(TOOLBAR_SAVE));
     menuitem_text(item4, gui_text(TEXT_QUIT));
+    menuitem_text(item5, gui_text(TOOLBAR_DUPLICATE));
     menuitem_image(item1, gui_image(NEW16_PNG));
     menuitem_image(item2, gui_image(OPEN16_PNG));
     menuitem_image(item3, gui_image(SAVE16_PNG));
+    menuitem_image(item5, gui_image(DUPLICATE16_PNG));
     menuitem_OnClick(item1, listener(app, i_OnAddFormClick, Designer));
     menuitem_OnClick(item2, listener(app, i_OnOpenFormsClick, Designer));
     menuitem_OnClick(item3, listener(app, i_OnSaveFormsClick, Designer));
     menuitem_OnClick(item4, listener(app, i_OnQuitClick, Designer));
+    menuitem_OnClick(item5, listener(app, i_OnDuplicateFormClick, Designer));
     menu_add_item(menu, item1);
     menu_add_item(menu, item2);
     menu_add_item(menu, menuitem_separator());
+    menu_add_item(menu, item5);
     menu_add_item(menu, item3);
     menu_add_item(menu, menuitem_separator());
     menu_add_item(menu, item4);
+    app->duplicate_form_item = item5;
     return menu;
 }
 
@@ -1683,14 +1750,14 @@ static Menu *i_menu(Designer *app)
     menuitem_submenu(item2, &submenu2);
     menuitem_submenu(item3, &submenu3);
     menuitem_submenu(item4, &submenu4);
-    
+
 #if defined(__APPLE__)
     {
         MenuItem *appitem = menuitem_create();
         menu_add_item(menu, appitem);
     }
 #endif
-    
+
     menu_add_item(menu, item1);
     menu_add_item(menu, item2);
     menu_add_item(menu, item3);
@@ -1847,7 +1914,7 @@ static void i_load_config(Designer *app)
 
             for (i = 0; i < ndrawers; ++i)
             {
-                bool_t opened = stm_read_bool(stm);                
+                bool_t opened = stm_read_bool(stm);
                 if (i < tdrawers)
                     wdrawer[i].opened = opened;
             }
@@ -2015,7 +2082,7 @@ static Designer *i_app(void)
     i_add_drawer(app->wdrawers, ekDRAWER_TOOL_PROPS, TEXT_TOOL_PROPS);
     i_add_drawer(app->wdrawers, ekDRAWER_POPUP_PROPS, TEXT_POPUP_PROPS);
     i_add_drawer(app->wdrawers, ekDRAWER_EDIT_PROPS, TEXT_EDIT_PROPS);
-    i_add_drawer(app->wdrawers, ekDRAWER_COMBO_PROPS, TEXT_COMBO_PROPS);    
+    i_add_drawer(app->wdrawers, ekDRAWER_COMBO_PROPS, TEXT_COMBO_PROPS);
     i_add_drawer(app->wdrawers, ekDRAWER_TABS_PROPS, TEXT_TABS_PROPS);
     i_add_drawer(app->wdrawers, ekDRAWER_LIST_PROPS, TEXT_LIST_PROPS);
     i_add_drawer(app->wdrawers, ekDRAWER_HSLIDER_PROPS, TEXT_SLIDER_PROPS);
@@ -2056,7 +2123,7 @@ static Designer *i_app(void)
     i_add_widget(app->bwidgets, ekWIDGET_VERT_SLIDER, TEXT_VERT_SLIDER, VERSLIDER_PNG, ekDRAWER_WIDGET_OTHERS);
     i_add_widget(app->bwidgets, ekWIDGET_PROGRESS, TEXT_PROGRESS_BAR, PROGRESSBAR_PNG, ekDRAWER_WIDGET_OTHERS);
     i_add_widget(app->bwidgets, ekWIDGET_HORZ_LINE, TEXT_HORZ_LINE, HLINE_PNG, ekDRAWER_WIDGET_OTHERS);
-    i_add_widget(app->bwidgets, ekWIDGET_VERT_LINE, TEXT_VERT_LINE, VLINE_PNG, ekDRAWER_WIDGET_OTHERS);           
+    i_add_widget(app->bwidgets, ekWIDGET_VERT_LINE, TEXT_VERT_LINE, VLINE_PNG, ekDRAWER_WIDGET_OTHERS);
     i_load_config(app);
     return app;
 }

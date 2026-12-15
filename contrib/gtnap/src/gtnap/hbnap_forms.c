@@ -4,6 +4,7 @@
 
 #include "hbnap.h"
 #include "gtnap.inl"
+#include "hbnap.ch"
 
 /*---------------------------------------------------------------------------*/
 
@@ -78,11 +79,22 @@ HB_FUNC(HBNAP_FORMS_SET_TEXT)
 
 /*---------------------------------------------------------------------------*/
 
+HB_FUNC(HBNAP_FORMS_SET_BOOL)
+{
+    HbNapForm *form = cast(hb_parptr(1), HbNapForm);
+    const char_t *cell = hb_parcx(2);
+    bool_t value = (bool_t)hb_parl(3);
+    bool_t ok = hbnap_forms_set_bool(form, cell, value);
+    hb_retl(ok);
+}
+
+/*---------------------------------------------------------------------------*/
+
 HB_FUNC(HBNAP_FORMS_SET_INT)
 {
     HbNapForm *form = cast(hb_parptr(1), HbNapForm);
     const char_t *cell = hb_parcx(2);
-    int32_t value = (int32_t)hb_parni(3);
+    int64_t value = (int64_t)hb_parnint(3);
     hbnap_forms_set_int(form, cell, value);
 }
 
@@ -92,8 +104,19 @@ HB_FUNC(HBNAP_FORMS_SET_REAL)
 {
     HbNapForm *form = cast(hb_parptr(1), HbNapForm);
     const char_t *cell = hb_parcx(2);
-    real32_t value = (real32_t)hb_parnd(3);
+    real64_t value = (real64_t)hb_parnd(3);
     hbnap_forms_set_real(form, cell, value);
+}
+
+/*---------------------------------------------------------------------------*/
+
+HB_FUNC(HBNAP_FORMS_SET_DATE)
+{
+    HbNapForm *form = cast(hb_parptr(1), HbNapForm);
+    const char_t *cell = hb_parcx(2);
+    long julian = hb_pardl(3);
+    bool_t ok = hbnap_forms_set_date(form, cell, julian);
+    hb_retl(ok);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -108,12 +131,86 @@ HB_FUNC(HBNAP_FORMS_INSERT_TEXT)
 
 /*---------------------------------------------------------------------------*/
 
+HB_FUNC(HBNAP_FORMS_EDIT_MASK)
+{
+    HbNapForm *form = cast(hb_parptr(1), HbNapForm);
+    const char_t *cell = hb_parcx(2);
+    const char_t *picture = hb_parcx(3);
+    uint32_t type = HB_ISNUM(4) ? (uint32_t)hb_parni(4) : HBNAP_MASK_PICTURE;
+    bool_t ok = hbnap_forms_edit_mask(form, cell, picture, type);
+    hb_retl(ok);
+}
+
+/*---------------------------------------------------------------------------*/
+
+HB_FUNC(HBNAP_FORMS_GET_BOOL)
+{
+    HbNapForm *form = cast(hb_parptr(1), HbNapForm);
+    const char_t *cell = hb_parcx(2);
+    bool_t value = hbnap_forms_get_bool(form, cell);
+    hb_retl(value);
+}
+
+/*---------------------------------------------------------------------------*/
+
 HB_FUNC(HBNAP_FORMS_GET_INT)
 {
     HbNapForm *form = cast(hb_parptr(1), HbNapForm);
     const char_t *cell = hb_parcx(2);
-    int32_t value = hbnap_forms_get_int(form, cell);
-    hb_retni(value);
+    int64_t value = hbnap_forms_get_int(form, cell);
+    hb_retnint((HB_MAXINT)value);
+}
+
+/*---------------------------------------------------------------------------*/
+
+HB_FUNC(HBNAP_FORMS_GET_REAL)
+{
+    HbNapForm *form = cast(hb_parptr(1), HbNapForm);
+    const char_t *cell = hb_parcx(2);
+    real64_t value = hbnap_forms_get_real(form, cell);
+    hb_retnd((double)value);
+}
+
+/*---------------------------------------------------------------------------*/
+
+HB_FUNC(HBNAP_FORMS_GET_DATE)
+{
+    HbNapForm *form = cast(hb_parptr(1), HbNapForm);
+    const char_t *cell = hb_parcx(2);
+    long julian = hbnap_forms_get_date(form, cell);
+    hb_retdl(julian);
+}
+
+/*---------------------------------------------------------------------------*/
+
+HB_FUNC(HBNAP_FORMS_GET_TEXT)
+{
+    HbNapForm *form = cast(hb_parptr(1), HbNapForm);
+    const char_t *cell = hb_parcx(2);
+    const char_t *text = hbnap_forms_get_text(form, cell);
+    hb_retc(text);
+}
+
+/*---------------------------------------------------------------------------*/
+
+HB_FUNC(HBNAP_FORMS_VISIBLE)
+{
+    HbNapForm *form = cast(hb_parptr(1), HbNapForm);
+    const char_t *cell = hb_parcx(2);
+    bool_t visible = HB_ISLOG(3) ? (bool_t)hb_parl(3) : TRUE;
+    bool_t ok = hbnap_forms_visible(form, cell, visible);
+    hb_retl(ok);
+}
+
+/*---------------------------------------------------------------------------*/
+
+HB_FUNC(HBNAP_FORMS_TOOLTIP)
+{
+    HbNapForm *form = cast(hb_parptr(1), HbNapForm);
+    const char_t *cell = hb_parcx(2);
+    const char_t *text = hb_parcx(3);
+    bool_t ok = hbnap_forms_tooltip(form, cell, text);
+    hb_retl(ok);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -206,6 +303,17 @@ HB_FUNC(HBNAP_FORMS_ONCLICK)
 
 /*---------------------------------------------------------------------------*/
 
+HB_FUNC(HBNAP_FORMS_ONCHANGE)
+{
+    HbNapForm *form = cast(hb_parptr(1), HbNapForm);
+    const char_t *cell = hb_parcx(2);
+    HB_ITEM *block = hb_param(3, HB_IT_BLOCK);
+    bool_t ok = hbnap_forms_OnChange(form, cell, block);
+    hb_retl(ok);
+}
+
+/*---------------------------------------------------------------------------*/
+
 HB_FUNC(HBNAP_HOTKEY)
 {
     HbNapForm *form = cast(hb_parptr(1), HbNapForm);
@@ -213,6 +321,19 @@ HB_FUNC(HBNAP_HOTKEY)
     int modifiers = hb_parni(3);
     HB_ITEM *block = hb_param(4, HB_IT_BLOCK);
     hbnap_hotkey(form, key, modifiers, block);
+}
+
+/*---------------------------------------------------------------------------*/
+
+HB_FUNC(HBNAP_FORMS_ONKEY)
+{
+    HbNapForm *form = cast(hb_parptr(1), HbNapForm);
+    const char_t *cell = hb_parcx(2);
+    int key = hb_parni(3);
+    int modifiers = hb_parni(4);
+    HB_ITEM *block = hb_param(5, HB_IT_BLOCK);
+    bool_t ok = hbnap_forms_OnKey(form, cell, key, modifiers, block);
+    hb_retl(ok);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -230,6 +351,16 @@ HB_FUNC(HBNAP_FORMS_SHOW)
     HbNapForm *form = cast(hb_parptr(1), HbNapForm);
     HB_ITEM *onclose_block = hb_param(2, HB_IT_BLOCK);
     hbnap_forms_show(form, onclose_block);
+}
+
+/*---------------------------------------------------------------------------*/
+
+HB_FUNC(HBNAP_FORMS_ORIGIN)
+{
+    HbNapForm *form = cast(hb_parptr(1), HbNapForm);
+    real32_t x = (real32_t)hb_parnd(2);
+    real32_t y = (real32_t)hb_parnd(3);
+    hbnap_forms_origin(form, x, y);
 }
 
 /*---------------------------------------------------------------------------*/

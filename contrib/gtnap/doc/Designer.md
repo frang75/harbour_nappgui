@@ -13,6 +13,7 @@
 * [Radio groups](#radio-groups)
 * [Select, Cut, Copy, Paste, Delete](#select-cut-copy-paste-delete)
 * [Undo, Redo](#undo-redo)
+* [Duplicate forms](#duplicate-forms)
 * [Save, Export](#save-export)
 * [Resizable Forms](#resizable-forms)
 * [Property editor list](#property-full-list)
@@ -348,6 +349,16 @@ It is possible that, during the useful life of the form, we need to make changes
 
 What has really happened is that the 2x6 layout has been transformed into a 2x1 layout, adding the previous 2x6 to the right cell, leaving the left cell free. In this free cell, you could add a new sublayout, instead of a widget if the situation requires it.
 
+### Promote cells
+
+The same buttons are available in `Cell properties`. **Promoting a cell** replaces it with a new 2x1 (left/right) or 1x2 (top/bottom) layout, moving the cell to one side and leaving a free cell on the other. It works with any cell: with a widget, with a sublayout or empty.
+
+* The promoted cell remains the same cell: its content, its name and all its properties (alignment, padding, tabstop, widget properties) are moved to the new location. The forms code that accesses the cell by its name does not need to be changed.
+* The cell that now contains the new layout receives a new automatic name.
+* Promoting an empty cell is a quick way to split it while building the skeleton of the form.
+
+> **Important:** Promoting a sublayout from `Layout properties` or promoting the _Layout Cell_ that contains it (in the _Object Inspector_) produces exactly the same result. Only the top-level layout, which is not contained in any cell, must be promoted from `Layout properties`.
+
 ## Radio groups
 
 Radio Buttons only make sense when they are in a group, since only one element in each group can be selected. In NAppGUI the groups are formed at the Layout level, that is, all the Radio Buttons that are in the same sublayout will belong to the same RadioGroup.
@@ -420,6 +431,10 @@ Each editing operation performed on a form is stored in an undo stack. We can re
 > **Important:** Each form manages its own Undo/Redo stack. We can change the form in the editor, go back to the original form and perform Undo/Redo.
 
 > **Important:** The moment we edit any property from the editor, we will lose the Redo stack. We will only be able to perform Undo operations.
+
+## Duplicate forms
+
+Press `[Duplicate form]` in the toolbar (or `File->Duplicate form`) to create a copy of the active form. The new form is named `<name>_copy` and is inserted in the _Forms list_ just below the original, with the same content and description as the original, including any unsaved changes. The copy is not written to disk until we use `Save all forms`. If a form called `<name>_copy` already exists, the next free name will be used: `<name>_copy2`, `<name>_copy3`, ... The option is disabled when there is no active form.
 
 ## Save, Export
 
@@ -566,6 +581,10 @@ For each interior element of a layout (cell), a series of properties are defined
     * **Justify:** Vertical expansion. The height of the element will be forced to the height of the cell.
 
 - **Tabstop:** (On/Off). If `Off`, the cell will be discarded from the tablist, that is, it will not be selected when we navigate with the [TAB]/[CAPS-TAB] keyboard. By default `On`.
+
+- **Visible:** (On/Off). If `Off`, the cell content (widget or sublayout) will be hidden in the final form and in the simulation. The cell keeps its space in the layout, so the form structure does not change. In the Designer canvas the content is not drawn either, but the cell can still be selected (and its content edited from the "Layout design view" or the Object Inspector). By default `On`.
+
+- **Promote:** Replaces the cell by a new layout, moving the cell to the left, right, top or bottom. See [Promote cells](#promote-cells).
 
 - **Top:** (padding). Inner separation between the top edge of the cell and the element (widget) (in pixels).
 

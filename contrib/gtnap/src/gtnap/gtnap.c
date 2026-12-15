@@ -749,7 +749,7 @@ static Window *i_effective_window(GtNapWindow *gtwin, GtNap *gtnap)
 
 /*---------------------------------------------------------------------------*/
 
-bool_t i_gtwin_alive(GtNapWindow *gtwin, GtNap *gtnap)
+static bool_t i_gtwin_alive(GtNapWindow *gtwin, GtNap *gtnap)
 {
     cassert_no_null(gtnap);
     arrpt_foreach(win, gtnap->windows, GtNapWindow)

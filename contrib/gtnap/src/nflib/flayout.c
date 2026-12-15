@@ -60,7 +60,7 @@
 
 /*---------------------------------------------------------------------------*/
 
-static uint16_t i_VERSION = 14;
+static uint16_t i_VERSION = 15;
 static void i_write_layout(Stream *stm, const FLayout *layout);
 
 /*---------------------------------------------------------------------------*/
@@ -246,6 +246,7 @@ FLayout *flayout_create(const uint32_t ncols, const uint32_t nrows)
             FCell *cell = arrst_new0(layout->cells, FCell);
             cell->name = str_c("");
             cell->tabstop = TRUE;
+            cell->visible = TRUE;
             cell->type = ekCELL_TYPE_EMPTY;
             cell->halign = ekHALIGN_LEFT;
             cell->valign = ekVALIGN_TOP;
@@ -621,6 +622,11 @@ static void i_read_cell(Stream *stm, FCell *cell, const uint16_t *vers)
         cell->tabstop = stm_read_bool(stm);
     else
         cell->tabstop = TRUE;
+
+    if (*vers >= 15)
+        cell->visible = stm_read_bool(stm);
+    else
+        cell->visible = TRUE;
 
     cell->type = stm_read_enum(stm, celltype_t);
     cell->halign = stm_read_enum(stm, halign_t);
@@ -1067,6 +1073,7 @@ static void i_write_cell(Stream *stm, const FCell *cell)
     cassert_no_null(cell);
     str_write(stm, cell->name);
     stm_write_bool(stm, cell->tabstop);
+    stm_write_bool(stm, cell->visible);
     stm_write_enum(stm, cell->type, celltype_t);
     stm_write_enum(stm, cell->halign, halign_t);
     stm_write_enum(stm, cell->valign, valign_t);
@@ -1837,7 +1844,9 @@ void flayout_cell_synchro(const FLayout *layout, Layout *glayout, const uint32_t
         layout_tabstop(glayout, col, row, tabstop);
     }
 
-    cell_padding4(cell, fcell->padding_top, fcell->padding_left, fcell->padding_bottom, fcell->padding_left);
+    cell_visible(cell, fcell->visible);
+
+    cell_padding4(cell, fcell->padding_top, fcell->padding_right, fcell->padding_bottom, fcell->padding_left);
 }
 
 /*---------------------------------------------------------------------------*/

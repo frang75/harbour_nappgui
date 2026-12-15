@@ -18,10 +18,19 @@
     - [HBNAP_FORMS_DESTROY](#hbnap_forms_destroy)
     - [HBNAP_FORMS_TITLE](#hbnap_forms_title)
     - [HBNAP_FORMS_SET_TEXT](#hbnap_forms_set_text)
+    - [HBNAP_FORMS_SET_BOOL](#hbnap_forms_set_bool)
     - [HBNAP_FORMS_SET_INT](#hbnap_forms_set_int)
     - [HBNAP_FORMS_SET_REAL](#hbnap_forms_set_real)
+    - [HBNAP_FORMS_SET_DATE](#hbnap_forms_set_date)
     - [HBNAP_FORMS_INSERT_TEXT](#hbnap_forms_insert_text)
+    - [HBNAP_FORMS_EDIT_MASK](#hbnap_forms_edit_mask)
+    - [HBNAP_FORMS_GET_BOOL](#hbnap_forms_get_bool)
     - [HBNAP_FORMS_GET_INT](#hbnap_forms_get_int)
+    - [HBNAP_FORMS_GET_REAL](#hbnap_forms_get_real)
+    - [HBNAP_FORMS_GET_DATE](#hbnap_forms_get_date)
+    - [HBNAP_FORMS_GET_TEXT](#hbnap_forms_get_text)
+    - [HBNAP_FORMS_VISIBLE](#hbnap_forms_visible)
+    - [HBNAP_FORMS_TOOLTIP](#hbnap_forms_tooltip)
     - [HBNAP_FORMS_EMBED](#hbnap_forms_embed)
     - [HBNAP_FORMS_BIND](#hbnap_forms_bind)
     - [HBNAP_FORMS_BIND_STORE](#hbnap_forms_bind_store)
@@ -31,8 +40,11 @@
     - [HBNAP_FORMS_TREE_BIND](#hbnap_forms_tree_bind)
     - [HBNAP_FORMS_ITEM_LIST](#hbnap_forms_item_list)
     - [HBNAP_FORMS_ONCLICK](#hbnap_forms_onclick)
+    - [HBNAP_FORMS_ONCHANGE](#hbnap_forms_onchange)
     - [HBNAP_HOTKEY](#hbnap_hotkey)
+    - [HBNAP_FORMS_ONKEY](#hbnap_forms_onkey)
     - [HBNAP_FORMS_MAXIMIZE](#hbnap_forms_maximize)
+    - [HBNAP_FORMS_ORIGIN](#hbnap_forms_origin)
     - [HBNAP_FORMS_SHOW](#hbnap_forms_show)
     - [HBNAP_FORMS_MODAL](#hbnap_forms_modal)
     - [HBNAP_FORMS_MODAL_GTNAP](#hbnap_forms_modal_gtnap)
@@ -156,6 +168,29 @@ HBNAP_FORMS_BIND_STORE(O_FORM)
 ```
 
 ![hbnap5](./images/hbnap5.png)
+
+### Data types
+
+The type of the Harbour variable rules the conversion. `HBNAP_FORMS_BIND()` converts the variable value to the widget and `HBNAP_FORMS_BIND_STORE()` converts the widget value to the type that the variable already has. Only variables passed by reference (`@`) are updated by `HBNAP_FORMS_BIND_STORE()`.
+
+| Widget | C, M (String, Memo) | N integer | N decimal | D (Date) | T (Timestamp) | L (Logical) |
+|---|---|---|---|---|---|---|
+| Label (show only) | Text | Number | Number with the variable decimals | `SET DATE` | `SET DATE` + `SET TIME` | - |
+| Edit Box, Combo Box | Text | Number | Number with the variable decimals | `SET DATE` | `SET DATE` + `SET TIME` | - |
+| Text View | Text | - | - | - | - | - |
+| Check Box, Radio | - | 0 Off, 1 On | - | - | - | State |
+| PopUp, List Box | Item with the same text | Item index (1-based) | Item index (1-based) | - | - | - |
+| Tab Control | - | Tab index (1-based) | Tab index (1-based) | - | - | - |
+| Slider | - | - | 0 to 1 | - | - | - |
+| Progress (show only) | - | - | 0 to 1 | - | - | - |
+| Date View | - | - | - | Date | Date (the time is kept) | - |
+| Push Button (show only) | Caption | - | - | - | - | - |
+
+- Strings are shown without trailing spaces (DBF fields are space padded).
+- In Edit Box and Combo Box with numeric mask (`HBNAP_MASK_NUMBER`), numbers are formatted and read by the mask (`R$ 1.234,50`). Without mask, the decimal separator is always `.` and decimal numbers use the decimals of the Harbour variable (a `N(10,2)` field is shown as `12.50`). `HBNAP_FORMS_BIND_STORE()` keeps the width and decimals of the variable.
+- Dates and timestamps in text widgets use the `SET DATE` and `SET TIME` formats of the application. If the Edit Box has a mask, it must match the `SET DATE` format (e.g. `99/99/9999` with `SET DATE BRITISH` and `SET CENTURY ON`). An empty or invalid text is stored as an empty date.
+- `NIL` variables are not shown. `HBNAP_FORMS_BIND_STORE()` assigns the natural type of the widget: Edit Box, Combo Box and Text View (C), Check Box and Radio (L), PopUp, List Box and Tab Control (N, index), Slider (N, 0 to 1), Date View (D).
+- Arrays, hashes, objects, codeblocks, symbols and pointers are not bound. Use `HBNAP_FORMS_ITEM_LIST()` to fill lists and `HBNAP_FORMS_TABLE_BIND()` for tables.
 
 ## Table binding (TableView)
 
@@ -397,6 +432,7 @@ HBNAP_FORMS_RESIZABLE       The form will be resizable. Will be ignored if HBNAP
 HBNAP_FORMS_CLOSE_ON_ESC    The form can be closed with [ESC] key. Will be ignored if HBNAP_FORMS_EMBEDDED_PANEL is set.
 HBNAP_FORMS_CLOSE_ON_RETURN The form can be closed with [RETURN] key. Will be ignored if HBNAP_FORMS_EMBEDDED_PANEL is set.
 HBNAP_FORMS_EMBEDDED_PANEL  The form is an inner panel (embedded), not a top-level window.
+HBNAP_FORMS_POPUP           The form has no title bar (only border), like a drop-down. Its position is not stored. Use HBNAP_FORMS_ORIGIN() to place it.
 ```
 
 ### HBNAP_FORMS_DESTROY
@@ -431,6 +467,7 @@ Sets the text for a widget within the form. Access to the widget is done using t
 - Edit Box
 - Combo Box
 - Text View
+- PopUp and List Box (will select the item with the same text)
 
 ```
 HBNAP_FORMS_SET_TEXT(O_MAINWINDOW, "version", "Versão 25.1h(b426)-S07688")
@@ -440,15 +477,33 @@ PAR2: Widget cell name.
 PAR3: Text string in UTF8.
 ```
 
+### HBNAP_FORMS_SET_BOOL
+
+Sets a logical value for a widget within the form. The widgets that respond to this function are:
+
+- Check Box and Radio Button (.T. checked, .F. unchecked)
+
+```
+HBNAP_FORMS_SET_BOOL(O_FORM, "active_check", .T.)
+
+PAR1: Form object.
+PAR2: Widget cell name.
+PAR3: Logical value.
+RET: .T. if the widget supports logical values.
+```
+
 ### HBNAP_FORMS_SET_INT
 
 Sets a integer value for a widget within the form. Access to the widget is done using the cell identifier. The widgets that respond to this function are:
 
 - Label (will display the value)
-- Edit Box (will show the value for edit)
+- Edit Box and Combo Box (will show the value for edit, formatted by the numeric mask if any)
 - PopUp (will select the item in 'value' position)
 - List Box (will select the item in 'value' position)
 - Tab Control (will select the tab in 'value' position)
+- Check Box (0 Off, other values On)
+
+The value is a 64 bits integer.
 
 ```
 HBNAP_FORMS_SET_INT(O_MAINWINDOW, "popup_1", 3)
@@ -463,13 +518,35 @@ PAR3: Integer value
 Sets a real (floating point) value for a widget within the form. Access to the widget is done using the cell identifier. The widgets that respond to this function are:
 
 - Progress Bar (0 to 1 range)
+- Slider (0 to 1 range)
+- Edit Box and Combo Box with numeric mask (`HBNAP_MASK_NUMBER`). The mask formats the value (thousands separator, decimals, symbols). Values are handled in double precision, so large amounts keep their cents.
+- Edit Box, Combo Box (without numeric mask) and Label. The value is written with '.' as decimal separator and up to 15 significant digits, without trailing zeros (1234.5, 0.1). Use a numeric mask for local formats (1.234,50).
 
 ```
 HBNAP_FORMS_SET_REAL(O_FORM, "progress1", 0.75)
+HBNAP_FORMS_SET_REAL(O_FORM, "amount", 1234.50)   // "@E R\$ 999,999,999.99" --> "R$ 1.234,50"
 
 PAR1: Form object.
 PAR2: Widget cell name.
 PAR3: Real value.
+```
+
+### HBNAP_FORMS_SET_DATE
+
+Sets a date for a widget within the form. The widgets that respond to this function are:
+
+- Date View (the selected date)
+- Edit Box, Combo Box and Label (the date formatted with the application settings `SET DATE` and `SET CENTURY`). Recommended with `HBNAP_MASK_DATE`, so the mask and the format are always aligned.
+
+An empty date clears the text (it is ignored in a Date View).
+
+```
+HBNAP_FORMS_SET_DATE(O_FORM, "birth", hb_SToD("19850315"))   // SET DATE BRITISH --> "15/03/1985"
+
+PAR1: Form object.
+PAR2: Widget cell name.
+PAR3: Date value.
+RET: .T. if the widget supports dates.
 ```
 
 ### HBNAP_FORMS_INSERT_TEXT
@@ -486,15 +563,62 @@ PAR2: Widget cell name.
 PAR3: Text string in UTF8.
 ```
 
+### HBNAP_FORMS_EDIT_MASK
+
+Assigns an edit mask, based on the Clipper PICTURE language, to a widget within the form. Access to the widget is done using the cell identifier. The widgets that respond to this function are:
+
+- Edit Box (single line, without password mode)
+- Combo Box (the mask applies to the edit part)
+
+There are three types of masks:
+
+- `HBNAP_MASK_PICTURE`: Positional mask. `9` digit, `#` digit/sign/space (optional), `A` letter, `N` letter or digit, `X` any character, `!` any character converted to uppercase, `\` escape. Any other character is a literal. The `@!` function converts all text to uppercase. Empty positions are shown with `_`.
+- `HBNAP_MASK_NUMBER`: Numeric mask. `9` or `#` digit, `.` decimal point, `,` thousands separator, `$` or `*` fill characters. Functions: `@E` European format, `@Z` blank if zero, `@(` negatives in parentheses, `@C` " CR" after positives, `@X` " DB" after negatives, `@U` unsigned. Use `\$` for a literal dollar sign.
+- `HBNAP_MASK_DATE`: Date mask. The picture is taken from the application settings (`SET DATE`, `SET CENTURY`), so the mask is always aligned with `CToD()`, `DToC()` and `HBNAP_FORMS_BIND()`. With `SET DATE BRITISH` and `SET CENTURY ON` the mask is `99/99/9999`. The PICTURE parameter is ignored.
+
+The mask only controls the format of the text. The semantic validation (valid date, ranges, etc) is the responsibility of the application. Text set with `HBNAP_FORMS_SET_TEXT` is fitted into the mask. In a Combo Box, the list items should already have the mask format.
+
+```
+HBNAP_FORMS_EDIT_MASK(O_FORM, "cpf", "999.999.999-99", HBNAP_MASK_PICTURE)
+HBNAP_FORMS_EDIT_MASK(O_FORM, "uf", "@! AA", HBNAP_MASK_PICTURE)
+HBNAP_FORMS_EDIT_MASK(O_FORM, "amount", "@E R\$ 999,999,999.99", HBNAP_MASK_NUMBER)
+HBNAP_FORMS_EDIT_MASK(O_FORM, "birth", NIL, HBNAP_MASK_DATE)
+
+PAR1: Form object.
+PAR2: Widget cell name.
+PAR3: PICTURE string (in UTF8). An empty string removes the mask. Ignored in HBNAP_MASK_DATE.
+PAR4: Mask type (in hbnap.ch). HBNAP_MASK_PICTURE (default), HBNAP_MASK_NUMBER or HBNAP_MASK_DATE.
+RET: .T. if the mask has been assigned, .F. if the widget does not support masks.
+
+# Mask types (in hbnap.ch)
+#define HBNAP_MASK_PICTURE              1
+#define HBNAP_MASK_NUMBER               2
+#define HBNAP_MASK_DATE                 3
+```
+
+### HBNAP_FORMS_GET_BOOL
+
+Gets the logical value of a widget. The widgets that respond to this function are:
+
+- Check Box and Radio Button (.T. checked)
+
+```
+L_ACTIVE := HBNAP_FORMS_GET_BOOL(O_FORM, "active_check")
+
+PAR1: Form object.
+PAR2: Widget cell name.
+RET: The logical value, or .F. if the widget doesn't support logical values.
+```
+
 ### HBNAP_FORMS_GET_INT
 
-Gets the integer value associated with the state of a widget.
-The widgets that respond to this function are:
+Gets the integer value (64 bits) associated with the state of a widget. The widgets that respond to this function are:
 
-- Edit Box (the text will be converted to integer)
+- Edit Box and Combo Box (the text will be converted to integer, using the numeric mask if any)
 - PopUp (the value of selected item)
 - List Box (the value of selected item)
 - Tab Control (the value of selected tab)
+- Check Box (0 Off, 1 On)
 
 ```
 N_VALUE := HBNAP_FORMS_GET_INT(O_FORM, "popup_1")
@@ -502,6 +626,80 @@ N_VALUE := HBNAP_FORMS_GET_INT(O_FORM, "popup_1")
 PAR1: Form object.
 PAR2: Widget cell name.
 RET: The integer value, or -1 if error.
+```
+
+### HBNAP_FORMS_GET_REAL
+
+Gets the real (floating point) value of a widget. The widgets that respond to this function are:
+
+- Slider (0 to 1 range)
+- Edit Box and Combo Box with numeric mask (`HBNAP_MASK_NUMBER`). The formatted text is converted to number by the mask ("R$ 1.234,50" --> 1234.50).
+- Edit Box and Combo Box without numeric mask. The text must be a number with '.' as decimal separator ("1234.5"). Otherwise ("1234,5", "abc") it fails.
+
+```
+N_VALUE := HBNAP_FORMS_GET_REAL(O_FORM, "amount")
+
+PAR1: Form object.
+PAR2: Widget cell name.
+RET: The real value, or 0 if error (the widget doesn't exist, has no numeric mask or the text is not a valid number).
+```
+
+### HBNAP_FORMS_GET_DATE
+
+Gets the date of a widget. The widgets that respond to this function are:
+
+- Date View (the selected date)
+- Edit Box and Combo Box (the text is converted with the application settings `SET DATE` and `SET CENTURY`)
+
+```
+D_DATE := HBNAP_FORMS_GET_DATE(O_FORM, "birth")
+
+PAR1: Form object.
+PAR2: Widget cell name.
+RET: The date. Empty if the widget doesn't support dates or the text is empty or invalid.
+```
+
+### HBNAP_FORMS_GET_TEXT
+
+Gets the text of a widget. The widgets that respond to this function are:
+
+- Edit Box (if it has a mask, the formatted text)
+- Combo Box (the text of the edit part)
+- Text View
+- PopUp and List Box (the text of the selected item)
+
+```
+C_TEXT := HBNAP_FORMS_GET_TEXT(O_FORM, "cpf")
+
+PAR1: Form object.
+PAR2: Widget cell name.
+RET: The text in UTF-8, or "" if error.
+```
+
+### HBNAP_FORMS_VISIBLE
+
+Shows or hides the content of a cell. The cell keeps its space in the layout, so the rest of the form is not moved. Useful for error icons, warnings, etc. The initial state is the "Visible" cell property of the Designer.
+
+```
+HBNAP_FORMS_VISIBLE(O_FORM, "cpf_icon", .T.)
+
+PAR1: Form object.
+PAR2: Cell name (any cell type).
+PAR3: .T. show, .F. hide. Default .T.
+RET: .T. if the cell exists.
+```
+
+### HBNAP_FORMS_TOOLTIP
+
+Sets the tooltip of a widget (Button, Edit Box, Combo Box, PopUp, Slider, Image View, View).
+
+```
+HBNAP_FORMS_TOOLTIP(O_FORM, "cpf_icon", "Dígito verificador do CPF inválido")
+
+PAR1: Form object.
+PAR2: Widget cell name.
+PAR3: Tooltip text. "" removes the tooltip.
+RET: .T. if the widget exists and supports tooltips.
 ```
 
 ### HBNAP_FORMS_EMBED
@@ -665,6 +863,28 @@ PAR2: Widget (button) cell name.
 PAR3: Code block to execute when the button is pressed.
 ```
 
+### HBNAP_FORMS_ONCHANGE
+
+Sets an event handler, when the text of an Edit Box or Combo Box has been changed by the user. The event is launched when the text is committed (the control loses the focus or [RETURN] is pressed), not on each keystroke. It is not launched by `HBNAP_FORMS_SET_TEXT`.
+
+The code block receives the new text (formatted, if the control has a mask). The returned value acts as the Clipper `VALID` clause:
+
+- `.F.`: The value is not valid. The control keeps the focus.
+- `.T.` or `NIL`: The focus moves normally.
+
+```
+// Non-blocking: shows/hides an error icon
+HBNAP_FORMS_ONCHANGE(O_FORM, "cpf", {|C_TEXT| CHECK_CPF(O_FORM, C_TEXT), NIL })
+
+// Blocking (VALID): the edit keeps the focus until the CPF is correct
+HBNAP_FORMS_ONCHANGE(O_FORM, "cpf", {|C_TEXT| CPF_OK(C_TEXT) })
+
+PAR1: Form object.
+PAR2: Widget (Edit Box or Combo Box) cell name.
+PAR3: Code block {|C_TEXT| ... } to execute when the text changes.
+RET: .T. if the widget exists and is an Edit Box or Combo Box.
+```
+
 ### HBNAP_HOTKEY
 
 Registers a window-level keyboard shortcut (hotkey) on a form. Unlike `HBNAP_FORMS_ONCLICK()`, it is not tied to any widget - it fires no matter which control currently has the focus.
@@ -689,6 +909,29 @@ PAR4: Code block to execute when the hotkey is pressed.
 
 > **Note on priority:** if the form was loaded with `HBNAP_FORMS_CLOSE_ON_ESC`/`HBNAP_FORMS_CLOSE_ON_RETURN` (see [HBNAP_FORMS_LOAD](#hbnap_forms_load)), or has a default button, that behavior always takes priority over a hotkey registered for `HBNAP_KEY_ESC`/`HBNAP_KEY_RETURN` on the same form - the hotkey will never fire for that key, since the window already consumes it first.
 
+> **Note:** a `HBNAP_FORMS_ONKEY()` with the same key and modifiers takes priority over the hotkey when its widget has the focus.
+
+### HBNAP_FORMS_ONKEY
+
+Registers a keyboard shortcut tied to a widget: the code block is executed only when the widget has the focus. When the widget doesn't have the focus, the key keeps its normal behavior (or launches the `HBNAP_HOTKEY()` with the same key). Unlike `HBNAP_HOTKEY()`, the arrows are allowed.
+
+The returned value of the code block indicates if the key has been processed:
+
+- `.T.` or `NIL`: The key has been processed.
+- `.F.`: The key has not been processed and continues to the widget (e.g. the [DOWN] of a Combo Box).
+
+```
+// [DOWN] in a date edit: opens a calendar
+HBNAP_FORMS_ONKEY(O_FORM, "birth", HBNAP_KEY_DOWN, 0, {|| SELECT_DATE(O_FORM, "birth") })
+
+PAR1: Form object.
+PAR2: Widget cell name.
+PAR3: Key code (hbnap.ch). The same keys as HBNAP_HOTKEY(), plus HBNAP_KEY_UP, HBNAP_KEY_DOWN, HBNAP_KEY_LEFT and HBNAP_KEY_RIGHT.
+PAR4: hb_bitOr() of modifiers, or 0 for none: HBNAP_MOD_SHIFT, HBNAP_MOD_CONTROL, HBNAP_MOD_ALT
+PAR5: Code block to execute when the key is pressed.
+RET: .T. if the shortcut has been registered (the widget exists and the key is supported).
+```
+
 ### HBNAP_FORMS_MAXIMIZE
 
 Maximizes a form so that it fills the entire screen area. It is only applicable to those forms created with the `HBNAP_FORMS_RESIZABLE` flag. If the form is not already visible, it will be displayed maximized when activated.
@@ -697,6 +940,21 @@ Maximizes a form so that it fills the entire screen area. It is only applicable 
 HBNAP_FORMS_MAXIMIZE(O_MAINWINDOW)
 
 PAR1: Form object.
+```
+
+### HBNAP_FORMS_ORIGIN
+
+Sets the position of a form (top-left corner, in screen coordinates) for the next `HBNAP_FORMS_SHOW()` or `HBNAP_FORMS_MODAL()`. It takes priority over the position stored from previous executions. Useful with `HBNAP_FORMS_POPUP` forms and `HBNAP_FORMS_CONTROL_FRAME()`, to place a drop-down just under a widget.
+
+```
+LOCAL V_FRAME := HBNAP_FORMS_CONTROL_FRAME(O_FORM, "birth")
+LOCAL O_POPUP := HBNAP_FORMS_LOAD(DIRET_FORMS() + "DateView.nfm", DIRET_FORMS(), hb_bitOr(HBNAP_FORMS_POPUP, HBNAP_FORMS_CLOSE_ON_ESC, HBNAP_FORMS_CLOSE_ON_RETURN))
+HBNAP_FORMS_ORIGIN(O_POPUP, V_FRAME[1], V_FRAME[2] + V_FRAME[4])
+HBNAP_FORMS_MODAL(O_POPUP, O_FORM)
+
+PAR1: Form object.
+PAR2: X coordinate (screen).
+PAR3: Y coordinate (screen).
 ```
 
 ### HBNAP_FORMS_SHOW

@@ -46,6 +46,7 @@ struct _propdata_t
     Layout *column_layout;
     Layout *row_layout;
     Layout *cell_layout;
+    Cell *tabstop_cell;
     Layout *label_layout;
     Layout *button_layout;
     Layout *check_layout;
@@ -137,7 +138,6 @@ static Layout *i_value_updown_layout(const char_t *tooltip)
 static void i_OnPromoteLeft(PropData *data, Event *e)
 {
     cassert_no_null(data);
-    cassert(data->sel.elem != ekLAYELEM_CELL);
     unref(e);
     designer_promote_left(data->app, &data->sel);
 }
@@ -147,7 +147,6 @@ static void i_OnPromoteLeft(PropData *data, Event *e)
 static void i_OnPromoteRight(PropData *data, Event *e)
 {
     cassert_no_null(data);
-    cassert(data->sel.elem != ekLAYELEM_CELL);
     unref(e);
     designer_promote_right(data->app, &data->sel);
 }
@@ -157,7 +156,6 @@ static void i_OnPromoteRight(PropData *data, Event *e)
 static void i_OnPromoteTop(PropData *data, Event *e)
 {
     cassert_no_null(data);
-    cassert(data->sel.elem != ekLAYELEM_CELL);
     unref(e);
     designer_promote_top(data->app, &data->sel);
 }
@@ -167,14 +165,13 @@ static void i_OnPromoteTop(PropData *data, Event *e)
 static void i_OnPromoteBottom(PropData *data, Event *e)
 {
     cassert_no_null(data);
-    cassert(data->sel.elem != ekLAYELEM_CELL);
     unref(e);
     designer_promote_bottom(data->app, &data->sel);
 }
 
 /*---------------------------------------------------------------------------*/
 
-static Layout *i_promote_buttons(PropData *data)
+static Layout *i_promote_buttons(PropData *data, const bool_t is_cell)
 {
     Layout *layout = layout_create(4, 1);
     Button *button1 = button_flat();
@@ -185,10 +182,10 @@ static Layout *i_promote_buttons(PropData *data)
     button_image(button2, gui_image(PROMOTE_RIGHT16_PNG));
     button_image(button3, gui_image(PROMOTE_TOP16_PNG));
     button_image(button4, gui_image(PROMOTE_BOTTOM16_PNG));
-    button_tooltip(button1, gui_text(TIP_PROMOTE_LEFT));
-    button_tooltip(button2, gui_text(TIP_PROMOTE_RIGHT));
-    button_tooltip(button3, gui_text(TIP_PROMOTE_TOP));
-    button_tooltip(button4, gui_text(TIP_PROMOTE_BOTTOM));
+    button_tooltip(button1, gui_text(is_cell ? TIP_CPROMOTE_LEFT : TIP_PROMOTE_LEFT));
+    button_tooltip(button2, gui_text(is_cell ? TIP_CPROMOTE_RIGHT : TIP_PROMOTE_RIGHT));
+    button_tooltip(button3, gui_text(is_cell ? TIP_CPROMOTE_TOP : TIP_PROMOTE_TOP));
+    button_tooltip(button4, gui_text(is_cell ? TIP_CPROMOTE_BOTTOM : TIP_PROMOTE_BOTTOM));
     button_OnClick(button1, listener(data, i_OnPromoteLeft, PropData));
     button_OnClick(button2, listener(data, i_OnPromoteRight, PropData));
     button_OnClick(button3, listener(data, i_OnPromoteTop, PropData));
@@ -273,7 +270,7 @@ static Layout *i_lprops_layout(PropData *data)
     Layout *layout3 = i_color_layout(TIP_BORDER);
     Layout *layout4 = i_color_layout(TIP_BACKGROUND);
     Layout *layout5 = i_group_layout();
-    Layout *layout6 = i_promote_buttons(data);
+    Layout *layout6 = i_promote_buttons(data, FALSE);
     Label *label1 = label_create();
     Label *label2 = label_create();
     Label *label3 = label_create();
@@ -2489,11 +2486,13 @@ static void i_OnCellNotify(PropData *data, Event *e)
 static Panel *i_cell_props_panel(PropData *data)
 {
     Panel *panel = panel_create();
-    Layout *layout1 = layout_create(2, 9);
+    Layout *layout1 = layout_create(2, 10);
     Layout *layout2 = i_value_updown_layout(gui_text(TIP_TOP_PADDING));
     Layout *layout3 = i_value_updown_layout(gui_text(TIP_LEFT_PADDING));
     Layout *layout4 = i_value_updown_layout(gui_text(TIP_BOTTOM_PADDING));
     Layout *layout5 = i_value_updown_layout(gui_text(TIP_RIGHT_PADDING));
+    Layout *layout6 = i_promote_buttons(data, TRUE);
+    Layout *layout7 = layout_create(3, 1);
     Label *label1 = label_create();
     Label *label2 = label_create();
     Label *label3 = label_create();
@@ -2504,10 +2503,13 @@ static Panel *i_cell_props_panel(PropData *data)
     Label *label8 = label_create();
     Label *label9 = label_create();
     Label *label10 = label_create();
+    Label *label11 = label_create();
+    Label *label12 = label_create();
     Edit *edit = edit_create();
     PopUp *popup1 = popup_create();
     PopUp *popup2 = popup_create();
     Button *check = button_check();
+    Button *check2 = button_check();
     cassert_no_null(data);
     label_text(label1, gui_text(TEXT_TYPE));
     label_text(label2, gui_text(TEXT_NAME));
@@ -2518,10 +2520,18 @@ static Panel *i_cell_props_panel(PropData *data)
     label_text(label7, gui_text(TEXT_LEFT));
     label_text(label8, gui_text(TEXT_BOTTOM));
     label_text(label9, gui_text(TEXT_RIGHT));
+    label_text(label11, gui_text(TEXT_PROMOTE));
+    label_text(label12, gui_text(TEXT_VISIBLE));
     edit_tooltip(edit, gui_text(TIP_CELL_NAME));
     popup_tooltip(popup1, gui_text(TIP_HALIGN));
     popup_tooltip(popup2, gui_text(TIP_VALIGN));
     button_tooltip(check, gui_text(TIP_CELL_TABSTOP));
+    button_tooltip(check2, gui_text(TIP_CELL_VISIBLE));
+    layout_button(layout7, check, 0, 0);
+    layout_label(layout7, label12, 1, 0);
+    layout_button(layout7, check2, 2, 0);
+    layout_hmargin(layout7, 0, 15);
+    layout_hmargin(layout7, 1, 5);
     layout_label(layout1, label1, 0, 0);
     layout_label(layout1, label2, 0, 1);
     layout_label(layout1, label3, 0, 2);
@@ -2531,16 +2541,20 @@ static Panel *i_cell_props_panel(PropData *data)
     layout_label(layout1, label7, 0, 6);
     layout_label(layout1, label8, 0, 7);
     layout_label(layout1, label9, 0, 8);
+    layout_label(layout1, label11, 0, 9);
     layout_label(layout1, label10, 1, 0);
     layout_edit(layout1, edit, 1, 1);
     layout_popup(layout1, popup1, 1, 2);
     layout_popup(layout1, popup2, 1, 3);
-    layout_button(layout1, check, 1, 4);
+    layout_layout(layout1, layout7, 1, 4);
     layout_layout(layout1, layout2, 1, 5);
     layout_layout(layout1, layout3, 1, 6);
     layout_layout(layout1, layout4, 1, 7);
     layout_layout(layout1, layout5, 1, 8);
+    layout_layout(layout1, layout6, 1, 9);
     layout_margin4(layout1, 1, 0, 1, 0);
+    layout_halign(layout1, 1, 9, ekLEFT);
+    layout_halign(layout1, 1, 4, ekLEFT);
     layout_vmargin(layout1, 0, 1);
     layout_halign(layout1, 1, 0, ekJUSTIFY);
     layout_hmargin(layout1, 0, i_LABEL_COLUMN_MARGIN);
@@ -2549,7 +2563,8 @@ static Panel *i_cell_props_panel(PropData *data)
     cell_dbind(layout_cell(layout1, 1, 1), FCell, String *, name);
     cell_dbind(layout_cell(layout1, 1, 2), FCell, halign_t, halign);
     cell_dbind(layout_cell(layout1, 1, 3), FCell, valign_t, valign);
-    cell_dbind(layout_cell(layout1, 1, 4), FCell, bool_t, tabstop);
+    cell_dbind(layout_cell(layout7, 0, 0), FCell, bool_t, tabstop);
+    cell_dbind(layout_cell(layout7, 2, 0), FCell, bool_t, visible);
     cell_dbind(layout_cell(layout1, 1, 5), FCell, real32_t, padding_top);
     cell_dbind(layout_cell(layout1, 1, 6), FCell, real32_t, padding_left);
     cell_dbind(layout_cell(layout1, 1, 7), FCell, real32_t, padding_bottom);
@@ -2557,6 +2572,7 @@ static Panel *i_cell_props_panel(PropData *data)
     layout_dbind(layout1, listener(data, i_OnCellNotify, PropData), FCell);
     panel_layout(panel, layout1);
     data->cell_layout = layout1;
+    data->tabstop_cell = layout_cell(layout7, 0, 0);
     return panel;
 }
 
@@ -2692,7 +2708,7 @@ void propedit_set(Panel *panel, DForm *form, const DSelect *sel)
         panel_visible_layout(panel, 2);
         layout_dbind_obj(data->cell_layout, cell, FCell);
 
-        cell_enabled(layout_cell(data->cell_layout, 1, 4), flayout_allow_tabstop(cell->type));
+        cell_enabled(data->tabstop_cell, flayout_allow_tabstop(cell->type));
 
         if (cell->type == ekCELL_TYPE_EMPTY)
         {

@@ -139,6 +139,7 @@ TEXT_AUTOSELECT     Autoselect
 TEXT_PASSMODE       Passmode
 TEXT_RESIZABLE      Resizable
 TEXT_TABSTOP        Tabstop
+TEXT_VISIBLE        Visible
 TEXT_TABORDER       Taborder
 TEXT_COLOR          Color
 TEXT_BACKGROUND     Background
@@ -203,6 +204,7 @@ TOOLBAR_OPEN        Open forms folder
 TOOLBAR_SAVE        Save all forms
 TOOLBAR_NEW         Add new form
 TOOLBAR_NEW_FORM    New form
+TOOLBAR_DUPLICATE   Duplicate form
 TOOLBAR_PROPS       Form properties
 TOOLBAR_SIMULATE    Simulate form
 TOOLBAR_RESIZABLE   Simulate resizable form
@@ -234,6 +236,7 @@ TEXT_RUNTIME_PANEL  Runtime panel
 TIP_LAYOUT_NAME     Layout name. It will be useful to locate the layout at runtime.
 TIP_CELL_NAME       Cell name. It will be useful to locate the cell at runtime.
 TIP_CELL_TABSTOP    If uncheck, this cell cannot be selected using the [TAB] key.
+TIP_CELL_VISIBLE    If uncheck, the cell content will be hidden in the final form, keeping its space.
 TIP_TOP_PADDING     Padding at top of cell (in px).
 TIP_LEFT_PADDING    Padding at left of cell (in px).
 TIP_BOTTOM_PADDING  Padding at bottom of cell (in px).
@@ -332,5 +335,9 @@ TIP_PROMOTE_LEFT    Promote this layout to a left cell
 TIP_PROMOTE_RIGHT   Promote this layout to a right cell
 TIP_PROMOTE_TOP     Promote this layout to a top cell
 TIP_PROMOTE_BOTTOM  Promote this layout to a bottom cell
+TIP_CPROMOTE_LEFT   Promote this cell to a left cell
+TIP_CPROMOTE_RIGHT  Promote this cell to a right cell
+TIP_CPROMOTE_TOP    Promote this cell to a top cell
+TIP_CPROMOTE_BOTTOM Promote this cell to a bottom cell
 TIP_TABORDER_COLS   The tabstops will be moved column by column
 TIP_TABORDER_ROWS   The tabstops will be moved row by row

@@ -47,3 +47,5 @@ void dlayout_draw(const DLayout *dlayout, const FLayout *flayout, const Layout *
 R2Df dlayout_sel_rect(const DSelect *sel);
 
 R2Df dlayout_flayout_rect(const DLayout *dlayout, const FLayout *flayout, const FLayout *ref_flayout);
+
+R2Df dlayout_fcell_rect(const DLayout *dlayout, const FLayout *flayout, const FLayout *ref_flayout, const uint32_t col, const uint32_t row);
