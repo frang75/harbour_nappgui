@@ -33,6 +33,10 @@
 #define INTERNET_SUPPRESS_COOKIE_PERSIST 0x00000003
 #define INTERNET_SUPPRESS_COOKIE_PERSIST_RESET 0x00000004
 
+#if !defined(INTERNET_COOKIE_HTTPONLY)
+#define INTERNET_COOKIE_HTTPONLY 0x00002000
+#endif
+
 struct _oshttp_t
 {
     HINTERNET hInternet;
@@ -180,7 +184,7 @@ static void i_request(OSHttp *http, const WCHAR *verb, const char_t *path, const
     {
         DWORD opt = INTERNET_SUPPRESS_COOKIE_PERSIST_RESET;
         BOOL ok = InternetSetOption(http->hInternet, INTERNET_OPTION_SUPPRESS_BEHAVIOR, &opt, sizeof(DWORD));
-        cassert_unref(ok == TRUE, ok);
+        cassert_unref(ok == TRUE || GetLastError() == ERROR_INVALID_PARAMETER, ok);
         break;
     }
 

@@ -5,6 +5,7 @@
  * https://www.nappgui.com/en/legal/license.html
  *
  * File: mask.h
+ * https://www.nappgui.com/en/core/mask.html
  *
  */
 

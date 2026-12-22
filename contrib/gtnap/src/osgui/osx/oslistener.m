@@ -24,6 +24,12 @@
 
 /*---------------------------------------------------------------------------*/
 
+#if defined(MAC_OS_X_VERSION_10_7) && MAC_OS_X_VERSION_MIN_REQUIRED >= MAC_OS_X_VERSION_10_7
+static const real32_t i_WHEEL_REFERENCE_LINE = 16;
+#endif
+
+/*---------------------------------------------------------------------------*/
+
 void _oslistener_init(ViewListeners *listeners)
 {
     cassert_no_null(listeners);
@@ -100,8 +106,8 @@ void _oslistener_mouse_enter(const NSView *view, NSEvent *theEvent, const OSScro
 
         if (scroll != NULL)
         {
-            params.x += _osscrolls_x_pos(scroll);
-            params.y += _osscrolls_y_pos(scroll);
+            params.x += (real32_t)_osscrolls_x_pos(scroll);
+            params.y += (real32_t)_osscrolls_y_pos(scroll);
         }
 
         listener_event(listeners->OnEnter, ekGUI_EVENT_ENTER, cast(view, OSView), &params, NULL, OSView, EvMouse, void);
@@ -139,8 +145,8 @@ void _oslistener_mouse_moved(const NSView *view, NSEvent *theEvent, const OSScro
 
             if (scroll != NULL)
             {
-                params.x += _osscrolls_x_pos(scroll);
-                params.y += _osscrolls_y_pos(scroll);
+                params.x += (real32_t)_osscrolls_x_pos(scroll);
+                params.y += (real32_t)_osscrolls_y_pos(scroll);
             }
 
             listener_event(listeners->OnMoved, ekGUI_EVENT_MOVED, cast(view, OSView), &params, NULL, OSView, EvMouse, void);
@@ -167,8 +173,8 @@ void _oslistener_mouse_down(const NSView *view, NSEvent *theEvent, const gui_mou
 
         if (scroll != NULL)
         {
-            params.x += _osscrolls_x_pos(scroll);
-            params.y += _osscrolls_y_pos(scroll);
+            params.x += (real32_t)_osscrolls_x_pos(scroll);
+            params.y += (real32_t)_osscrolls_y_pos(scroll);
         }
 
         listener_event(listeners->OnDown, ekGUI_EVENT_DOWN, cast(view, OSView), &params, NULL, OSView, EvMouse, void);
@@ -197,8 +203,8 @@ void _oslistener_mouse_up2(const NSView *view, NSEvent *theEvent, const gui_mous
 
         if (scroll != NULL)
         {
-            params.x += _osscrolls_x_pos(scroll);
-            params.y += _osscrolls_y_pos(scroll);
+            params.x += (real32_t)_osscrolls_x_pos(scroll);
+            params.y += (real32_t)_osscrolls_y_pos(scroll);
         }
 
         listener_event(OnUp, ekGUI_EVENT_UP, cast(view, OSView), &params, NULL, OSView, EvMouse, void);
@@ -225,8 +231,8 @@ void _oslistener_mouse_up(const NSView *view, NSEvent *theEvent, const gui_mouse
 
         if (scroll != NULL)
         {
-            params.x += _osscrolls_x_pos(scroll);
-            params.y += _osscrolls_y_pos(scroll);
+            params.x += (real32_t)_osscrolls_x_pos(scroll);
+            params.y += (real32_t)_osscrolls_y_pos(scroll);
         }
 
         if (listeners->OnUp != NULL)
@@ -258,8 +264,8 @@ void _oslistener_mouse_dragged2(const NSView *view, NSEvent *theEvent, const gui
 
         if (scroll != NULL)
         {
-            params.x += _osscrolls_x_pos(scroll);
-            params.y += _osscrolls_y_pos(scroll);
+            params.x += (real32_t)_osscrolls_x_pos(scroll);
+            params.y += (real32_t)_osscrolls_y_pos(scroll);
         }
 
         listener_event(OnDrag, ekGUI_EVENT_DRAG, cast(view, OSView), &params, NULL, OSView, EvMouse, void);
@@ -280,7 +286,63 @@ void _oslistener_mouse_dragged(const NSView *view, NSEvent *theEvent, const gui_
 
 /*---------------------------------------------------------------------------*/
 
-void _oslistener_scroll_whell(const NSView *view, NSEvent *theEvent, const OSScrolls *scroll, ViewListeners *listeners)
+bool_t _oslistener_classic_wheel(NSEvent *theEvent)
+{
+    cassert_no_null(theEvent);
+#if defined(MAC_OS_X_VERSION_10_7) && MAC_OS_X_VERSION_MIN_REQUIRED >= MAC_OS_X_VERSION_10_7
+    return (bool_t)([theEvent hasPreciseScrollingDeltas] == NO);
+#else
+    return TRUE;
+#endif
+}
+
+/*---------------------------------------------------------------------------*/
+
+void _oslistener_wheel_delta(NSEvent *theEvent, const bool_t hbar, real32_t *dx, real32_t *dy)
+{
+    BOOL shift = NO;
+    cassert_no_null(theEvent);
+    cassert_no_null(dx);
+    cassert_no_null(dy);
+
+#if defined(MAC_OS_X_VERSION_10_7) && MAC_OS_X_VERSION_MIN_REQUIRED >= MAC_OS_X_VERSION_10_7
+    if (_oslistener_classic_wheel(theEvent) == TRUE)
+    {
+        *dx = (real32_t)[theEvent deltaX];
+        *dy = (real32_t)[theEvent deltaY];
+    }
+    else
+    {
+        *dx = (real32_t)[theEvent scrollingDeltaX] / i_WHEEL_REFERENCE_LINE;
+        *dy = (real32_t)[theEvent scrollingDeltaY] / i_WHEEL_REFERENCE_LINE;
+    }
+#else
+    *dx = (real32_t)[theEvent deltaX];
+    *dy = (real32_t)[theEvent deltaY];
+#endif
+
+#if defined(MAC_OS_X_VERSION_10_12) && MAC_OS_X_VERSION_MIN_REQUIRED >= MAC_OS_X_VERSION_10_12
+    {
+        NSEventModifierFlags flgs = [theEvent modifierFlags];
+        shift = (flgs & NSEventModifierFlagShift) != 0;
+    }
+#else
+    {
+        NSUInteger flgs = [theEvent modifierFlags];
+        shift = (flgs & NSShiftKeyMask) != 0;
+    }
+#endif
+
+    if (shift == YES || (hbar == TRUE && _oslistener_classic_wheel(theEvent) == TRUE))
+    {
+        *dx += *dy;
+        *dy = 0;
+    }
+}
+
+/*---------------------------------------------------------------------------*/
+
+void _oslistener_scroll_whell(const NSView *view, NSEvent *theEvent, const real32_t dx, const real32_t dy, const OSScrolls *scroll, ViewListeners *listeners)
 {
     cassert_no_null(listeners);
     if (listeners->OnWheel != NULL && listeners->is_enabled == YES)
@@ -290,14 +352,14 @@ void _oslistener_scroll_whell(const NSView *view, NSEvent *theEvent, const OSScr
         i_mouse_position_in_view_coordinates(view, [theEvent locationInWindow], &params.lx, &params.ly);
         params.x = params.lx;
         params.y = params.ly;
-        params.dx = (real32_t)[theEvent deltaX];
-        params.dy = (real32_t)[theEvent deltaY];
+        params.dx = dx;
+        params.dy = dy;
         params.dz = (real32_t)[theEvent deltaZ];
 
         if (scroll != NULL)
         {
-            params.x += _osscrolls_x_pos(scroll);
-            params.y += _osscrolls_y_pos(scroll);
+            params.x += (real32_t)_osscrolls_x_pos(scroll);
+            params.y += (real32_t)_osscrolls_y_pos(scroll);
         }
 
         listener_event(listeners->OnWheel, ekGUI_EVENT_WHEEL, cast(view, OSView), &params, NULL, OSView, EvWheel, void);

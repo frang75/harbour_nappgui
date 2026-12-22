@@ -895,7 +895,6 @@ void listbox_ins_elem(ListBox *listbox, const uint32_t index, const char_t *text
         elem->imgheight = image_height(limage);
     }
 
-    /* The selected element keeps its selection after the insertion */
     if (data->selected != UINT32_MAX && data->selected >= index)
         data->selected += 1;
 

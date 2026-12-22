@@ -15,7 +15,7 @@
 
 #include "../osgui.ixx"
 
-#if _MSC_VER == 1400
+#if defined(_MSC_VER) && _MSC_VER == 1400
 #define _WIN32_WINNT 0x501
 #endif
 
@@ -34,6 +34,14 @@
 
 #ifndef USER_DEFAULT_SCREEN_DPI
 #define USER_DEFAULT_SCREEN_DPI 96
+#endif
+
+#ifndef WM_MOUSEHWHEEL
+#define WM_MOUSEHWHEEL 0x020E
+#endif
+
+#ifndef SPI_GETWHEELSCROLLCHARS
+#define SPI_GETWHEELSCROLLCHARS 0x006C
 #endif
 
 typedef struct _view_listeners_t ViewListeners;

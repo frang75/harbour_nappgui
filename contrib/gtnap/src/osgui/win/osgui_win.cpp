@@ -183,7 +183,9 @@ static DWMGETWINDOWATTRIBUTE i_DwmGetWindowAttribute = NULL;
    disabled by the app with gui_dpi_aware(FALSE) before the first window is created */
 typedef BOOL(__stdcall *SETPROCESSDPIAWARENESSCONTEXT)(void *value);
 typedef HRESULT(__stdcall *SETPROCESSDPIAWARENESS)(int value);
+typedef BOOL(__stdcall *SETPROCESSDPIAWARE)(void);
 static SETPROCESSDPIAWARENESSCONTEXT i_SetProcessDpiAwarenessContext = NULL;
+static SETPROCESSDPIAWARE i_SetProcessDPIAware = NULL;
 static HMODULE i_SHCOREDLL = NULL;
 static SETPROCESSDPIAWARENESS i_SetProcessDpiAwareness = NULL;
 
@@ -377,7 +379,7 @@ LRESULT _osgui_nccalcsize(HWND hwnd, WPARAM wParam, LPARAM lParam, bool_t expand
 
 /*---------------------------------------------------------------------------*/
 
-#if _MSC_VER > 1400
+#if !defined(_MSC_VER) || _MSC_VER > 1400
 #define _CP_BORDER CP_BORDER
 #define _CBB_NORMAL CBB_NORMAL
 #define _CBB_FOCUSED CBB_FOCUSED
@@ -489,8 +491,8 @@ void _osgui_activate_dpi_awareness(void)
             activated = TRUE;
     }
 
-    if (activated == FALSE)
-        SetProcessDPIAware();
+    if (activated == FALSE && i_SetProcessDPIAware != NULL)
+        i_SetProcessDPIAware();
 }
 
 /*---------------------------------------------------------------------------*/
@@ -669,6 +671,7 @@ void _osgui_start_imp(void)
         if (user32_mod != NULL)
         {
             i_SetProcessDpiAwarenessContext = cast_func(GetProcAddress(user32_mod, "SetProcessDpiAwarenessContext"), SETPROCESSDPIAWARENESSCONTEXT);
+            i_SetProcessDPIAware = cast_func(GetProcAddress(user32_mod, "SetProcessDPIAware"), SETPROCESSDPIAWARE);
             i_GetDpiForWindow = cast_func(GetProcAddress(user32_mod, "GetDpiForWindow"), GETDPIFORWINDOW);
             i_GetSystemMetricsForDpi = cast_func(GetProcAddress(user32_mod, "GetSystemMetricsForDpi"), GETSYSTEMMETRICSFORDPI);
             i_AdjustWindowRectExForDpi = cast_func(GetProcAddress(user32_mod, "AdjustWindowRectExForDpi"), ADJUSTWINDOWRECTEXFORDPI);
