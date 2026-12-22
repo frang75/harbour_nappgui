@@ -128,6 +128,8 @@ FCell *dform_sel_fcell(const DSelect *sel);
 
 void dform_draw(const DForm *form, const widget_t swidget, const Font *default_font, const Font *bold_font, const cmode_t cmode, const DColors *colors, const char_t *form_name, const bool_t focus, DCtx *ctx);
 
+const char_t *dform_layout_name(const DForm *form, const FLayout *flayout);
+
 uint32_t dform_selpath_size(const DForm *form);
 
 const char_t *dform_cell_type(const celltype_t type);

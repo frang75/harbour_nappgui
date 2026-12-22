@@ -181,7 +181,6 @@ static void i_dbind(void)
     dbind(FCell, real32_t, padding_top);
     dbind(FCell, real32_t, padding_right);
     dbind(FCell, real32_t, padding_bottom);
-    dbind(FLayout, String *, name);
     dbind(FLayout, bool_t, row_tabstop);
     dbind(FLayout, real32_t, margin_left);
     dbind(FLayout, real32_t, margin_top);

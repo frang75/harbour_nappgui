@@ -360,7 +360,6 @@ struct _fcell_t
 
 struct _flayout_t
 {
-    String *name;
     bool_t row_tabstop;
     real32_t margin_left;
     real32_t margin_top;

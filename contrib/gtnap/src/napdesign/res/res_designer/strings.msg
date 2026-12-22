@@ -3,32 +3,32 @@ TEXT_OK             Ok
 TEXT_CANCEL         Cancel
 TEXT_COLUMNS        Columns
 TEXT_ROWS           Rows
-TEXT_NEW_LABEL      A new label will be placed in cell (%d, %d) of '%s' layout
-TEXT_NEW_BUTTON     A new push button will be placed in cell (%d, %d) of '%s' layout
-TEXT_NEW_CHECK      A new check box will be placed in cell (%d, %d) of '%s' layout
-TEXT_NEW_RADIO      A new radio button will be placed in cell (%d, %d) of '%s' layout
-TEXT_NEW_TOOL       A new tool button will be placed in cell (%d, %d) of '%s' layout
-TEXT_NEW_POPUP      A new popup button will be placed in cell (%d, %d) of '%s' layout
+TEXT_NEW_LABEL      A new label will be placed in cell '%s' (%d, %d)
+TEXT_NEW_BUTTON     A new push button will be placed in cell '%s' (%d, %d)
+TEXT_NEW_CHECK      A new check box will be placed in cell '%s' (%d, %d)
+TEXT_NEW_RADIO      A new radio button will be placed in cell '%s' (%d, %d)
+TEXT_NEW_TOOL       A new tool button will be placed in cell '%s' (%d, %d)
+TEXT_NEW_POPUP      A new popup button will be placed in cell '%s' (%d, %d)
 TEXT_NEW_ELEM_POPUP A new element will be added to popup in cell '%s'
 TEXT_NEW_ELEM_TABS  A new element will be added to tabcontrol in cell '%s'
 TEXT_NEW_ELEM_LIST  A new element will be added to listbox in cell '%s'
-TEXT_NEW_EDIT       A new editbox will be placed in cell (%d, %d) of '%s' layout
-TEXT_NEW_COMBO      A new combo box will be placed in cell (%d, %d) of '%s' layout
-TEXT_NEW_TABCTRL    A new tabcontrol will be placed in cell (%d, %d) of '%s' layout
-TEXT_NEW_LISTBOX    A new listbox will be placed in cell (%d, %d) of '%s' layout
-TEXT_NEW_SLIDER     A new slider will be placed in cell (%d, %d) of '%s' layout
-TEXT_NEW_VSLIDER    A new vertical slider will be placed in cell (%d, %d) of '%s' layout
-TEXT_NEW_PROGRESS   A new progressbar will be placed in cell (%d, %d) of '%s' layout
-TEXT_NEW_CUSTOMVIEW A new custom view will be placed in cell (%d, %d) of '%s' layout
-TEXT_NEW_SCROLLVIEW A new scroll view will be placed in cell (%d, %d) of '%s' layout
-TEXT_NEW_TEXTVIEW   A new textview will be placed in cell (%d, %d) of '%s' layout
-TEXT_NEW_IMAGEVIEW  A new imageview will be placed in cell (%d, %d) of '%s' layout
-TEXT_NEW_TABLEVIEW  A new tableview will be placed in cell (%d, %d) of '%s' layout
-TEXT_NEW_DATEVIEW   A new dateview will be placed in cell (%d, %d) of '%s' layout
-TEXT_NEW_PANEL      A new panel will be placed in cell (%d, %d) of '%s' layout
-TEXT_NEW_HLINE      A new horizontal separator will be placed in cell (%d, %d) of '%s' layout
-TEXT_NEW_VLINE      A new vertical separator will be placed in cell (%d, %d) of '%s' layout
-TEXT_NEW_SUBLAYOUT  A new sublayout will be placed in cell (%d, %d) of '%s' layout
+TEXT_NEW_EDIT       A new editbox will be placed in cell '%s' (%d, %d)
+TEXT_NEW_COMBO      A new combo box will be placed in cell '%s' (%d, %d)
+TEXT_NEW_TABCTRL    A new tabcontrol will be placed in cell '%s' (%d, %d)
+TEXT_NEW_LISTBOX    A new listbox will be placed in cell '%s' (%d, %d)
+TEXT_NEW_SLIDER     A new slider will be placed in cell '%s' (%d, %d)
+TEXT_NEW_VSLIDER    A new vertical slider will be placed in cell '%s' (%d, %d)
+TEXT_NEW_PROGRESS   A new progressbar will be placed in cell '%s' (%d, %d)
+TEXT_NEW_CUSTOMVIEW A new custom view will be placed in cell '%s' (%d, %d)
+TEXT_NEW_SCROLLVIEW A new scroll view will be placed in cell '%s' (%d, %d)
+TEXT_NEW_TEXTVIEW   A new textview will be placed in cell '%s' (%d, %d)
+TEXT_NEW_IMAGEVIEW  A new imageview will be placed in cell '%s' (%d, %d)
+TEXT_NEW_TABLEVIEW  A new tableview will be placed in cell '%s' (%d, %d)
+TEXT_NEW_DATEVIEW   A new dateview will be placed in cell '%s' (%d, %d)
+TEXT_NEW_PANEL      A new panel will be placed in cell '%s' (%d, %d)
+TEXT_NEW_HLINE      A new horizontal separator will be placed in cell '%s' (%d, %d)
+TEXT_NEW_VLINE      A new vertical separator will be placed in cell '%s' (%d, %d)
+TEXT_NEW_SUBLAYOUT  A new sublayout will be placed in cell '%s' (%d, %d)
 TEXT_NEW_FORM       A new form will be created with this filename and properties
 TEXT_PROPS_FORM     Change the filename and forms properties
 
@@ -59,6 +59,7 @@ TEXT_PANEL_PROPS    Panel properties
 TEXT_HLINE_PROPS    HorzLine properties
 TEXT_VLINE_PROPS    VertLine properties
 TEXT_LAYOUT         Layout
+TEXT_MAIN_LAYOUT    Main
 TEXT_LAYOUTS        Layouts
 TEXT_BUTTONS        Buttons
 TEXT_TEXT_WIDGETS   Text Widgets
@@ -233,7 +234,6 @@ TEXT_UNDO_STACK     Undo stack
 TEXT_PROMOTE        Promote
 TEXT_RUNTIME_PANEL  Runtime panel
 
-TIP_LAYOUT_NAME     Layout name. It will be useful to locate the layout at runtime.
 TIP_CELL_NAME       Cell name. It will be useful to locate the cell at runtime.
 TIP_CELL_TABSTOP    If uncheck, this cell cannot be selected using the [TAB] key.
 TIP_CELL_VISIBLE    If uncheck, the cell content will be hidden in the final form, keeping its space.

@@ -266,13 +266,12 @@ static Layout *i_group_layout(void)
 
 static Layout *i_lprops_layout(PropData *data)
 {
-    Layout *layout1 = layout_create(2, 11);
+    Layout *layout1 = layout_create(2, 10);
     Layout *layout3 = i_color_layout(TIP_BORDER);
     Layout *layout4 = i_color_layout(TIP_BACKGROUND);
     Layout *layout5 = i_group_layout();
     Layout *layout6 = i_promote_buttons(data, FALSE);
     Label *label1 = label_create();
-    Label *label2 = label_create();
     Label *label3 = label_create();
     Label *label4 = label_create();
     Label *label5 = label_create();
@@ -283,16 +282,13 @@ static Layout *i_lprops_layout(PropData *data)
     Label *label10 = label_create();
     Label *label11 = label_create();
     Label *label12 = label_create();
-    Edit *edit = edit_create();
     Layout *val1 = i_value_updown_layout(gui_text(TIP_TOP_MARGIN));
     Layout *val2 = i_value_updown_layout(gui_text(TIP_LEFT_MARGIN));
     Layout *val3 = i_value_updown_layout(gui_text(TIP_BOTTOM_MARGIN));
     Layout *val4 = i_value_updown_layout(gui_text(TIP_RIGHT_MARGIN));
     Layout *val5 = i_taborder_layout();
     cassert_no_null(data);
-    edit_tooltip(edit, gui_text(TIP_LAYOUT_NAME));
     label_text(label1, gui_text(TEXT_TYPE));
-    label_text(label2, gui_text(TEXT_NAME));
     label_text(label3, gui_text(TEXT_TOP));
     label_text(label4, gui_text(TEXT_LEFT));
     label_text(label5, gui_text(TEXT_BOTTOM));
@@ -303,48 +299,45 @@ static Layout *i_lprops_layout(PropData *data)
     label_text(label10, gui_text(TEXT_GROUP));
     label_text(label11, gui_text(TEXT_PROMOTE));
     layout_label(layout1, label1, 0, 0);
-    layout_label(layout1, label2, 0, 1);
-    layout_label(layout1, label3, 0, 2);
-    layout_label(layout1, label4, 0, 3);
-    layout_label(layout1, label5, 0, 4);
-    layout_label(layout1, label6, 0, 5);
-    layout_label(layout1, label7, 0, 6);
-    layout_label(layout1, label8, 0, 7);
-    layout_label(layout1, label9, 0, 8);
-    layout_label(layout1, label10, 0, 9);
-    layout_label(layout1, label11, 0, 10);
+    layout_label(layout1, label3, 0, 1);
+    layout_label(layout1, label4, 0, 2);
+    layout_label(layout1, label5, 0, 3);
+    layout_label(layout1, label6, 0, 4);
+    layout_label(layout1, label7, 0, 5);
+    layout_label(layout1, label8, 0, 6);
+    layout_label(layout1, label9, 0, 7);
+    layout_label(layout1, label10, 0, 8);
+    layout_label(layout1, label11, 0, 9);
     layout_label(layout1, label12, 1, 0);
-    layout_edit(layout1, edit, 1, 1);
-    layout_layout(layout1, val1, 1, 2);
-    layout_layout(layout1, val2, 1, 3);
-    layout_layout(layout1, val3, 1, 4);
-    layout_layout(layout1, val4, 1, 5);
-    layout_layout(layout1, val5, 1, 6);
-    layout_layout(layout1, layout3, 1, 7);
-    layout_layout(layout1, layout4, 1, 8);
-    layout_layout(layout1, layout5, 1, 9);
-    layout_layout(layout1, layout6, 1, 10);
+    layout_layout(layout1, val1, 1, 1);
+    layout_layout(layout1, val2, 1, 2);
+    layout_layout(layout1, val3, 1, 3);
+    layout_layout(layout1, val4, 1, 4);
+    layout_layout(layout1, val5, 1, 5);
+    layout_layout(layout1, layout3, 1, 6);
+    layout_layout(layout1, layout4, 1, 7);
+    layout_layout(layout1, layout5, 1, 8);
+    layout_layout(layout1, layout6, 1, 9);
     layout_margin4(layout1, 1, 0, 0, 0);
     layout_vmargin(layout1, 0, 1);
+    layout_vmargin(layout1, 4, 2);
     layout_vmargin(layout1, 5, 2);
     layout_vmargin(layout1, 6, 2);
     layout_vmargin(layout1, 7, 2);
-    layout_vmargin(layout1, 8, 2);
     layout_halign(layout1, 1, 0, ekJUSTIFY);
+    layout_halign(layout1, 1, 5, ekLEFT);
     layout_halign(layout1, 1, 6, ekLEFT);
     layout_halign(layout1, 1, 7, ekLEFT);
-    layout_halign(layout1, 1, 8, ekLEFT);
-    layout_halign(layout1, 1, 10, ekLEFT);
-    layout_valign(layout1, 0, 7, ekTOP);
+    layout_halign(layout1, 1, 9, ekLEFT);
+    layout_valign(layout1, 0, 6, ekTOP);
     layout_hexpand(layout1, 1);
     layout_hmargin(layout1, 0, i_LABEL_COLUMN_MARGIN);
     data->layout_type_label = label12;
-    cell_dbind(layout_cell(layout1, 1, 1), FLayout, String *, name);
-    cell_dbind(layout_cell(layout1, 1, 2), FLayout, real32_t, margin_top);
-    cell_dbind(layout_cell(layout1, 1, 3), FLayout, real32_t, margin_left);
-    cell_dbind(layout_cell(layout1, 1, 4), FLayout, real32_t, margin_bottom);
-    cell_dbind(layout_cell(layout1, 1, 5), FLayout, real32_t, margin_right);
-    cell_dbind(layout_cell(layout1, 1, 6), FLayout, bool_t, row_tabstop);
+    cell_dbind(layout_cell(layout1, 1, 1), FLayout, real32_t, margin_top);
+    cell_dbind(layout_cell(layout1, 1, 2), FLayout, real32_t, margin_left);
+    cell_dbind(layout_cell(layout1, 1, 3), FLayout, real32_t, margin_bottom);
+    cell_dbind(layout_cell(layout1, 1, 4), FLayout, real32_t, margin_right);
+    cell_dbind(layout_cell(layout1, 1, 5), FLayout, bool_t, row_tabstop);
     cell_dbind(layout_cell(layout3, 0, 0), FLayout, bool_t, with_border);
     cell_dbind(layout_cell(layout3, 2, 0), FLayout, uint32_t, border_light);
     cell_dbind(layout_cell(layout3, 4, 0), FLayout, uint32_t, border_dark);
@@ -517,7 +510,7 @@ static void i_remove_column(PropData *data, const uint32_t col_id)
     font = designer_default_font(data->app);
     if (dlayout_ncols(data->sel.dlayout) > 1)
     {
-        if (dialog_remove_col(parent, font, tc(data->sel.flayout->name), col_id) == TRUE)
+        if (dialog_remove_col(parent, font, dform_layout_name(data->form, data->sel.flayout), col_id) == TRUE)
         {
             dform_remove_col(data->form, &data->sel, col_id);
             data->sel = dform_get_sel(data->form);
@@ -528,7 +521,7 @@ static void i_remove_column(PropData *data, const uint32_t col_id)
     }
     else
     {
-        dialog_no_remove_col(parent, font, tc(data->sel.flayout->name));
+        dialog_no_remove_col(parent, font, dform_layout_name(data->form, data->sel.flayout));
     }
 }
 
@@ -647,7 +640,7 @@ static void i_remove_row(PropData *data, const uint32_t row_id)
     font = designer_default_font(data->app);
     if (dlayout_nrows(data->sel.dlayout) > 1)
     {
-        if (dialog_remove_row(parent, font, tc(data->sel.flayout->name), row_id) == TRUE)
+        if (dialog_remove_row(parent, font, dform_layout_name(data->form, data->sel.flayout), row_id) == TRUE)
         {
             dform_remove_row(data->form, &data->sel, row_id);
             data->sel = dform_get_sel(data->form);
@@ -658,7 +651,7 @@ static void i_remove_row(PropData *data, const uint32_t row_id)
     }
     else
     {
-        dialog_no_remove_row(parent, font, tc(data->sel.flayout->name));
+        dialog_no_remove_row(parent, font, dform_layout_name(data->form, data->sel.flayout));
     }
 }
 
@@ -735,17 +728,10 @@ static void i_OnLayoutNotify(PropData *data, Event *e)
 {
     cassert_no_null(data);
     cassert(event_type(e) == ekGUI_EVENT_OBJCHANGE);
-    if (evbind_modify(e, FLayout, String *, name) == TRUE)
-    {
-        designer_inspect_update(data->app);
-    }
-    else
-    {
-        cassert(evbind_object(e, FLayout) == data->sel.flayout);
-        dform_synchro_layout(data->form, &data->sel);
-        dform_compose(data->form);
-        designer_canvas_update(data->app);
-    }
+    cassert(evbind_object(e, FLayout) == data->sel.flayout);
+    dform_synchro_layout(data->form, &data->sel);
+    dform_compose(data->form);
+    designer_canvas_update(data->app);
 }
 
 /*---------------------------------------------------------------------------*/

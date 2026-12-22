@@ -60,7 +60,7 @@
 
 /*---------------------------------------------------------------------------*/
 
-static uint16_t i_VERSION = 15;
+static uint16_t i_VERSION = 16;
 static void i_write_layout(Stream *stm, const FLayout *layout);
 
 /*---------------------------------------------------------------------------*/
@@ -746,7 +746,12 @@ FLayout *flayout_read_with_vers(Stream *stm, const uint16_t vers)
     if (vers <= i_VERSION)
     {
         FLayout *layout = heap_new0(FLayout);
-        layout->name = str_read(stm);
+
+        if (vers < 16)
+        {
+            String *name = str_read(stm);
+            str_destroy(&name);
+        }
 
         if (vers >= 7)
             layout->row_tabstop = stm_read_bool(stm);
@@ -798,7 +803,6 @@ FLayout *flayout_read_with_vers(Stream *stm, const uint16_t vers)
 void flayout_destroy(FLayout **layout)
 {
     cassert_no_null(layout);
-    str_destroy(&(*layout)->name);
     str_destroy(&(*layout)->group_title);
     arrst_destroy(&(*layout)->cols, i_remove_column, FColumn);
     arrst_destroy(&(*layout)->rows, i_remove_row, FRow);
@@ -1125,10 +1129,10 @@ static void i_write_cell(Stream *stm, const FCell *cell)
     case ekCELL_TYPE_PROGRESS:
         i_write_progress(stm, cell->widget.progress);
         break;
-     case ekCELL_TYPE_VIEW:
+    case ekCELL_TYPE_VIEW:
         i_write_view(stm, cell->widget.view);
         break;
-     case ekCELL_TYPE_SCROLL_VIEW:
+    case ekCELL_TYPE_SCROLL_VIEW:
         i_write_sview(stm, cell->widget.sview);
         break;
     case ekCELL_TYPE_TEXT:
@@ -1165,7 +1169,6 @@ static void i_write_cell(Stream *stm, const FCell *cell)
 static void i_write_layout(Stream *stm, const FLayout *layout)
 {
     cassert_no_null(layout);
-    str_write(stm, layout->name);
     stm_write_bool(stm, layout->row_tabstop);
     stm_write_r32(stm, layout->margin_left);
     stm_write_r32(stm, layout->margin_top);

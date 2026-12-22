@@ -90,7 +90,6 @@ struct _dform_t
     ArrSt(DSelect) *temp_path;
     ArrSt(DSelect) *sel_path;
     uint32_t undo_pos;
-    uint32_t layout_id;
     uint32_t cell_id;
     bool_t need_save;
 };
@@ -124,22 +123,12 @@ static void i_cell_obj_name(DForm *form, FLayout *flayout, const uint32_t col, c
 
 static void i_layout_obj_names(DForm *form, FLayout *flayout)
 {
+    uint32_t i, ncols = flayout_ncols(flayout);
+    uint32_t j, nrows = flayout_nrows(flayout);
     cassert_no_null(form);
-
-    {
-        char_t name[64];
-        bstd_sprintf(name, sizeof(name), "layout%d", form->layout_id);
-        str_upd(&flayout->name, name);
-        form->layout_id += 1;
-    }
-
-    {
-        uint32_t i, ncols = flayout_ncols(flayout);
-        uint32_t j, nrows = flayout_nrows(flayout);
-        for (j = 0; j < nrows; ++j)
-            for (i = 0; i < ncols; ++i)
-                i_cell_obj_name(form, flayout, i, j);
-    }
+    for (j = 0; j < nrows; ++j)
+        for (i = 0; i < ncols; ++i)
+            i_cell_obj_name(form, flayout, i, j);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -252,19 +241,6 @@ static uint32_t i_num_cells(const FLayout *flayout)
 
 /*---------------------------------------------------------------------------*/
 
-static uint32_t i_num_layouts(const FLayout *flayout)
-{
-    uint32_t n = 1;
-    cassert_no_null(flayout);
-    arrst_foreach_const(fcell, flayout->cells, FCell)
-        if (fcell->type == ekCELL_TYPE_LAYOUT)
-            n += i_num_layouts(fcell->widget.layout);
-    arrst_end()
-    return n;
-}
-
-/*---------------------------------------------------------------------------*/
-
 DForm *dform_read(Stream *stm, Designer *app)
 {
     FForm *fform = fform_read(stm);
@@ -274,7 +250,6 @@ DForm *dform_read(Stream *stm, Designer *app)
         cassert_no_null(form);
         cassert_no_null(form->fform->layout);
         form->cell_id = i_num_cells(form->fform->layout);
-        form->layout_id = i_num_layouts(form->fform->layout);
         i_undo_add_frame(form);
         return form;
     }
@@ -296,7 +271,6 @@ DForm *dform_copy(const DForm *form)
     cform = i_dform(form->app, &fform);
     cassert_no_null(cform->fform->layout);
     cform->cell_id = form->cell_id;
-    cform->layout_id = form->layout_id;
     cform->need_save = TRUE;
     i_undo_add_frame(cform);
     return cform;
@@ -403,9 +377,7 @@ static bool_t i_sel_equ(const DSelect *sel1, const DSelect *sel2)
     if (sel1->dlayout == NULL && sel2->dlayout == NULL)
         return TRUE;
 
-    if (sel1->elem == sel2->elem
-        && sel1->col == sel2->col
-        && sel1->row == sel2->row)
+    if (sel1->elem == sel2->elem && sel1->col == sel2->col && sel1->row == sel2->row)
         return TRUE;
     else
         return FALSE;
@@ -482,7 +454,8 @@ bool_t dform_OnMove(DForm *form, const real32_t mouse_x, const real32_t mouse_y)
 
 static align_t i_halign(const halign_t halign)
 {
-    switch(halign) {
+    switch (halign)
+    {
     case ekHALIGN_LEFT:
         return ekLEFT;
     case ekHALIGN_CENTER:
@@ -501,7 +474,8 @@ static align_t i_halign(const halign_t halign)
 
 static align_t i_valign(const valign_t valign)
 {
-    switch(valign) {
+    switch (valign)
+    {
     case ekVALIGN_TOP:
         return ekTOP;
     case ekVALIGN_CENTER:
@@ -2517,6 +2491,44 @@ void dform_draw(const DForm *form, const widget_t swidget, const Font *default_f
 
 /*---------------------------------------------------------------------------*/
 
+static const FCell *i_parent_cell(const FLayout *flayout, const FLayout *sublayout)
+{
+    cassert_no_null(flayout);
+    arrst_foreach_const(fcell, flayout->cells, FCell)
+        if (fcell->type == ekCELL_TYPE_LAYOUT)
+        {
+            const FCell *pcell = NULL;
+            if (fcell->widget.layout == sublayout)
+                return fcell;
+
+            pcell = i_parent_cell(fcell->widget.layout, sublayout);
+            if (pcell != NULL)
+                return pcell;
+        }
+    arrst_end()
+    return NULL;
+}
+
+/*---------------------------------------------------------------------------*/
+
+const char_t *dform_layout_name(const DForm *form, const FLayout *flayout)
+{
+    cassert_no_null(form);
+    cassert_no_null(form->fform);
+    if (flayout != form->fform->layout)
+    {
+        const FCell *pcell = i_parent_cell(form->fform->layout, flayout);
+        cassert_no_null(pcell);
+        return tc(pcell->name);
+    }
+    else
+    {
+        return gui_text(TEXT_MAIN_LAYOUT);
+    }
+}
+
+/*---------------------------------------------------------------------------*/
+
 uint32_t dform_selpath_size(const DForm *form)
 {
     uint32_t n = 0;
@@ -2537,9 +2549,9 @@ uint32_t dform_selpath_size(const DForm *form)
 
 /*---------------------------------------------------------------------------*/
 
-const char_t* dform_cell_type(const celltype_t type)
+const char_t *dform_cell_type(const celltype_t type)
 {
-    switch(type)
+    switch (type)
     {
     case ekCELL_TYPE_EMPTY:
         return gui_text(TEXT_CELL_EMPTY);
@@ -2600,7 +2612,7 @@ const char_t* dform_cell_type(const celltype_t type)
 
 const Image *dform_cell_icon(const celltype_t type)
 {
-    switch(type)
+    switch (type)
     {
     case ekCELL_TYPE_EMPTY:
         return NULL;
@@ -2674,7 +2686,7 @@ const char_t *dform_selpath_caption(const DForm *form, const uint32_t col, const
     {
         if (col == 0)
         {
-            return tc(sel->flayout->name);
+            return dform_layout_name(form, sel->flayout);
         }
         else
         {
@@ -2857,4 +2869,3 @@ void dform_simulate_resizable(DForm *form, const char_t *form_name, Window *wind
     window_destroy(&rwindow);
     str_destroy(&name);
 }
-
