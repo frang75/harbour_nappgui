@@ -1784,11 +1784,19 @@ bool_t dform_OnSupr(DForm *form, Panel *inspect, Panel *propedit)
 
 bool_t dform_OnCopy(DForm *form, DClipBoard *clipboard)
 {
+    const DSelect *sel = NULL;
     cassert_no_null(form);
     cassert_no_null(clipboard);
+
+    /* Sublayout node (layout or margin selected): Copy its parent cell */
     if (form->sel.elem == ekLAYELEM_CELL)
+        sel = &form->sel;
+    else if (form->sel.dlayout != NULL)
+        sel = i_parent_sel(form->sel_path, &form->sel);
+
+    if (sel != NULL)
     {
-        const FCell *cell = flayout_ccell(form->sel.flayout, form->sel.col, form->sel.row);
+        const FCell *cell = flayout_ccell(sel->flayout, sel->col, sel->row);
         FCell *ccell = dbind_copy(cell, FCell);
         cassert_no_null(ccell);
         dbind_destopt(&clipboard->fcell, FCell);
@@ -2888,6 +2896,57 @@ const char_t *dform_layout_name(const DForm *form, const FLayout *flayout)
 
 /*---------------------------------------------------------------------------*/
 
+/*
+ * Object inspector: one row per object.
+ * - Row 0: Main layout (sel_path[0])
+ * - Row k (k >= 1): Cell (widget or sublayout) selected in sel_path[k - 1]
+ * Only the last sel_path element can be a non-cell (margin) selection.
+ */
+static const DSelect *i_inspect_cellsel(const DForm *form, const uint32_t row)
+{
+    const DSelect *sel = NULL;
+    cassert_no_null(form);
+    cassert(row > 0);
+    sel = arrst_get_const(form->sel_path, row - 1, DSelect);
+    cassert_no_null(sel);
+    cassert(sel->elem == ekLAYELEM_CELL);
+    return sel;
+}
+
+/*---------------------------------------------------------------------------*/
+
+static const char_t *i_layout_type_text(const FLayout *flayout)
+{
+    uint32_t ncols = flayout_ncols(flayout);
+    uint32_t nrows = flayout_nrows(flayout);
+    if (ncols == 1 && nrows == 1)
+        return gui_text(TEXT_SINGLE_LAYOUT);
+    else if (ncols == 1)
+        return gui_text(TEXT_VERT_LAYOUT);
+    else if (nrows == 1)
+        return gui_text(TEXT_HORZ_LAYOUT);
+    else
+        return gui_text(TEXT_GRID_LAYOUT);
+}
+
+/*---------------------------------------------------------------------------*/
+
+static const Image *i_layout_icon(const FLayout *flayout)
+{
+    uint32_t ncols = flayout_ncols(flayout);
+    uint32_t nrows = flayout_nrows(flayout);
+    if (ncols == 1 && nrows == 1)
+        return gui_image(SLAYOUT16_PNG);
+    else if (ncols == 1)
+        return gui_image(VLAYOUT16_PNG);
+    else if (nrows == 1)
+        return gui_image(HLAYOUT16_PNG);
+    else
+        return gui_image(GLAYOUT16_PNG);
+}
+
+/*---------------------------------------------------------------------------*/
+
 uint32_t dform_selpath_size(const DForm *form)
 {
     uint32_t n = 0;
@@ -2897,10 +2956,11 @@ uint32_t dform_selpath_size(const DForm *form)
     {
         const DSelect *last = arrst_last_const(form->sel_path, DSelect);
         cassert(last->dlayout != NULL);
+        /* Main layout + one row per selected cell */
         if (last->elem == ekLAYELEM_CELL)
-            return n * 2;
+            return n + 1;
         else
-            return (n - 1) * 2 + 1;
+            return n;
     }
 
     return 0;
@@ -3032,46 +3092,27 @@ const Image *dform_cell_icon(const celltype_t type)
 
 const char_t *dform_selpath_caption(const DForm *form, const uint32_t col, const uint32_t row)
 {
-    const DSelect *sel = NULL;
     cassert_no_null(form);
-    sel = arrst_get_const(form->sel_path, row / 2, DSelect);
     cassert(col <= 1);
-    cassert_no_null(sel);
-    cassert_no_null(sel->dlayout);
-    cassert_no_null(sel->flayout);
 
-    /* Even rows == layout */
-    if (row % 2 == 0)
+    /* Main layout */
+    if (row == 0)
     {
         if (col == 0)
-        {
-            return dform_layout_name(form, sel->flayout);
-        }
+            return gui_text(TEXT_MAIN_LAYOUT);
         else
-        {
-            if (arrst_size(sel->flayout->cols, FColumn) == 1 && arrst_size(sel->flayout->rows, FRow) == 1)
-                return gui_text(TEXT_SINGLE_LAYOUT);
-            else if (arrst_size(sel->flayout->cols, FColumn) == 1)
-                return gui_text(TEXT_VERT_LAYOUT);
-            else if (arrst_size(sel->flayout->rows, FRow) == 1)
-                return gui_text(TEXT_HORZ_LAYOUT);
-            else
-                return gui_text(TEXT_GRID_LAYOUT);
-        }
+            return i_layout_type_text(form->fform->layout);
     }
-    /* Odd rows == cell */
+    /* Cell: widget or sublayout */
     else
     {
-        const FCell *cell = i_sel_fcell(sel);
+        const FCell *cell = i_sel_fcell(i_inspect_cellsel(form, row));
         if (col == 0)
-        {
             return tc(cell->name);
-        }
+        else if (cell->type == ekCELL_TYPE_LAYOUT)
+            return i_layout_type_text(cell->widget.layout);
         else
-        {
-            cassert(col == 1);
             return dform_cell_type(cell->type);
-        }
     }
 }
 
@@ -3079,15 +3120,10 @@ const char_t *dform_selpath_caption(const DForm *form, const uint32_t col, const
 
 color_t dform_selpath_color(const DForm *form, const uint32_t col, const uint32_t row)
 {
-    const DSelect *sel = NULL;
     cassert_no_null(form);
-    sel = arrst_get_const(form->sel_path, row / 2, DSelect);
-    cassert_no_null(sel);
-
-    /* Odd rows == cell */
-    if (col == 0 && row % 2 == 1)
+    if (col == 0 && row > 0)
     {
-        const FCell *cell = i_sel_fcell(sel);
+        const FCell *cell = i_sel_fcell(i_inspect_cellsel(form, row));
         if (dform_cell_name_dup(form, cell) == TRUE)
             return dform_dup_color();
     }
@@ -3099,33 +3135,23 @@ color_t dform_selpath_color(const DForm *form, const uint32_t col, const uint32_
 
 const Image *dform_selpath_icon(const DForm *form, const uint32_t col, const uint32_t row)
 {
-    const DSelect *sel = NULL;
     cassert_no_null(form);
-    sel = arrst_get_const(form->sel_path, row / 2, DSelect);
     cassert(col <= 1);
-    cassert_no_null(sel);
-    cassert_no_null(sel->dlayout);
-    cassert_no_null(sel->flayout);
-
     if (col == 0)
     {
-        /* Even rows == layout */
-        if (row % 2 == 0)
+        /* Main layout */
+        if (row == 0)
         {
-            if (arrst_size(sel->flayout->cols, FColumn) == 1 && arrst_size(sel->flayout->rows, FRow) == 1)
-                return gui_image(SLAYOUT16_PNG);
-            else if (arrst_size(sel->flayout->cols, FColumn) == 1)
-                return gui_image(VLAYOUT16_PNG);
-            else if (arrst_size(sel->flayout->rows, FRow) == 1)
-                return gui_image(HLAYOUT16_PNG);
-            else
-                return gui_image(GLAYOUT16_PNG);
+            return i_layout_icon(form->fform->layout);
         }
-        /* Odd rows == cell */
+        /* Cell: widget or sublayout */
         else
         {
-            const FCell *cell = i_sel_fcell(sel);
-            return dform_cell_icon(cell->type);
+            const FCell *cell = i_sel_fcell(i_inspect_cellsel(form, row));
+            if (cell->type == ekCELL_TYPE_LAYOUT)
+                return i_layout_icon(cell->widget.layout);
+            else
+                return dform_cell_icon(cell->type);
         }
     }
 
@@ -3136,50 +3162,24 @@ const Image *dform_selpath_icon(const DForm *form, const uint32_t col, const uin
 
 void dform_inspect_select(DForm *form, Panel *propedit, const uint32_t row)
 {
-    const DSelect *sel = NULL;
-    bool_t laysel = FALSE;
-    uint32_t i = row / 2;
-    uint32_t n;
     cassert_no_null(form);
-    sel = arrst_get_const(form->sel_path, i, DSelect);
-    n = arrst_size(form->sel_path, DSelect);
 
+    /* Main layout */
+    if (row == 0)
     {
-        const DSelect *lsel = arrst_last_const(form->sel_path, DSelect);
-        cassert_no_null(lsel);
-        laysel = lsel->elem != ekLAYELEM_CELL;
+        DSelect laysel = *arrst_first_const(form->sel_path, DSelect);
+        cassert(laysel.flayout == form->fform->layout);
+        if (laysel.elem == ekLAYELEM_CELL)
+            laysel.elem = ekLAYELEM_LAYOUT;
+        form->sel = laysel;
+        i_propedit_set(form, propedit, &laysel);
     }
-
-    /* Even rows == layout */
-    if (row % 2 == 0)
-    {
-        /* This layout has a cell below */
-        if (laysel == FALSE || i < n - 1)
-        {
-            DSelect propsel;
-            propsel.dlayout = sel->dlayout;
-            propsel.flayout = sel->flayout;
-            propsel.glayout = sel->glayout;
-            propsel.elem = ekLAYELEM_LAYOUT;
-            propsel.col = sel->col;
-            propsel.row = sel->row;
-            form->sel = propsel;
-            i_propedit_set(form, propedit, &propsel);
-        }
-        else
-        {
-            /* This layout is the final leaf in object inspector */
-            cassert(sel->elem != ekLAYELEM_CELL);
-            form->sel = *sel;
-            i_propedit_set(form, propedit, sel);
-        }
-    }
-    /* Odd rows == cell */
+    /* Cell: widget or sublayout */
     else
     {
-        cassert(sel->elem == ekLAYELEM_CELL);
-        form->sel = *sel;
-        i_propedit_set(form, propedit, sel);
+        const DSelect *cellsel = i_inspect_cellsel(form, row);
+        form->sel = *cellsel;
+        i_propedit_set(form, propedit, cellsel);
     }
 }
 
