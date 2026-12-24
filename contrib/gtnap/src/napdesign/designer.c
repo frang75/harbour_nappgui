@@ -2378,5 +2378,17 @@ Panel *designer_drawer(Designer *app, Panel *child, const drawer_t drawer)
 
 /*---------------------------------------------------------------------------*/
 
+void designer_drawer_open(Designer *app, const drawer_t drawer)
+{
+    WDrawer *wdrawer = NULL;
+    cassert_no_null(app);
+    wdrawer = i_find_drawer_by_type(app, drawer);
+    cassert_no_null(wdrawer);
+    cassert_no_null(wdrawer->panel);
+    dgui_drawer_open(wdrawer->panel);
+}
+
+/*---------------------------------------------------------------------------*/
+
 #include <osapp/osmain.h>
 osmain_sync(0.1, i_create, i_destroy, i_update, "", Designer)

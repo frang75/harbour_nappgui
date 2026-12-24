@@ -2799,6 +2799,12 @@ void propedit_set(Panel *panel, DForm *form, const DSelect *cellsel, const DSele
             layout_dbind_obj(data->layout_layout, laysel->flayout, FLayout);
             /* Promote from Layout drawer only in main layout. Sublayouts are promoted from Cell drawer */
             layout_show_row(data->layout_layout, 9, (bool_t)(cellsel == NULL));
+
+            /* Column or row margin clicked in canvas: Show its properties */
+            if (laysel->elem == ekLAYELEM_MARGIN_COLUMN)
+                designer_drawer_open(data->app, ekDRAWER_COLUMN_PROPS);
+            else if (laysel->elem == ekLAYELEM_MARGIN_ROW)
+                designer_drawer_open(data->app, ekDRAWER_ROW_PROPS);
         }
 
         /* Cell drawer is hidden in main layout (it is not contained in any cell) */

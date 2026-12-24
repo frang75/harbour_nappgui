@@ -33,3 +33,5 @@ const DColors *designer_colors(const Designer *app);
 Window *designer_main_window(const Designer *app);
 
 Panel *designer_drawer(Designer *app, Panel *child, const drawer_t drawer);
+
+void designer_drawer_open(Designer *app, const drawer_t drawer);

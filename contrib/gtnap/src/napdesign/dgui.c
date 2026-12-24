@@ -311,15 +311,23 @@ static void i_OnDrawerMove(HeaderData *data, Event *e)
 
 /*---------------------------------------------------------------------------*/
 
-static void i_OnDrawerDown(HeaderData *data, Event *e)
+static void i_drawer_open(HeaderData *data, const bool_t open)
 {
     cassert_no_null(data);
-    unref(e);
-    data->open = !data->open;
+    data->open = open;
     panel_visible_layout(data->panel, data->open ? 1 : 0);
     panel_update(data->panel);
     if (data->listener != NULL)
         listener_event(data->listener, ekDEVENT_DRAWER_CHANGE, data->panel, &data->open, NULL, Panel, bool_t, void);
+}
+
+/*---------------------------------------------------------------------------*/
+
+static void i_OnDrawerDown(HeaderData *data, Event *e)
+{
+    cassert_no_null(data);
+    unref(e);
+    i_drawer_open(data, !data->open);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -389,4 +397,17 @@ Panel *dgui_drawer(const char_t *title, const Font *font, Panel *child, const bo
     data->open = open;
     data->panel = panel;
     return panel;
+}
+
+/*---------------------------------------------------------------------------*/
+
+void dgui_drawer_open(Panel *drawer)
+{
+    Layout *layout = panel_get_layout(drawer, 0);
+    View *view = layout_get_view(layout, 0, 0);
+    HeaderData *data = view_get_data(view, HeaderData);
+    cassert_no_null(data);
+    cassert(data->panel == drawer);
+    if (data->open == FALSE)
+        i_drawer_open(data, TRUE);
 }
