@@ -770,8 +770,7 @@ static void i_OnColumnNotify(PropData *data, Event *e)
     cassert_no_null(data);
     cassert(data->has_layout == TRUE);
     cassert(event_type(e) == ekGUI_EVENT_OBJCHANGE);
-    if (evbind_modify(e, FColumn, real32_t, margin_right) == TRUE
-        || evbind_modify(e, FColumn, real32_t, forced_width) == TRUE)
+    if (evbind_modify(e, FColumn, real32_t, margin_right) == TRUE || evbind_modify(e, FColumn, real32_t, forced_width) == TRUE)
     {
         FColumn *fcol = evbind_object(e, FColumn);
         uint32_t col = popup_get_selected(data->column_popup);
@@ -794,8 +793,7 @@ static void i_OnRowNotify(PropData *data, Event *e)
     cassert_no_null(data);
     cassert(data->has_layout == TRUE);
     cassert(event_type(e) == ekGUI_EVENT_OBJCHANGE);
-    if (evbind_modify(e, FRow, real32_t, margin_bottom) == TRUE
-        || evbind_modify(e, FRow, real32_t, forced_height) == TRUE)
+    if (evbind_modify(e, FRow, real32_t, margin_bottom) == TRUE || evbind_modify(e, FRow, real32_t, forced_height) == TRUE)
 
     {
         FRow *frow = evbind_object(e, FRow);
@@ -1287,8 +1285,8 @@ static Layout *i_tool_layout(PropData *data)
     layout_layout(layout1, layout4, 1, 5);
     layout_hexpand(layout1, 1);
     layout_hmargin(layout1, 0, i_LABEL_COLUMN_MARGIN);
-    cell_dbind(layout_cell(layout1, 1, 0), FTool, String*, text);
-    cell_dbind(layout_cell(layout1, 1, 1), FTool, String*, tooltip);
+    cell_dbind(layout_cell(layout1, 1, 0), FTool, String *, text);
+    cell_dbind(layout_cell(layout1, 1, 1), FTool, String *, tooltip);
     cell_dbind(layout_cell(layout1, 1, 2), FTool, pos_t, imgpos);
     cell_dbind(layout_cell(layout1, 1, 3), FTool, real32_t, hpadding);
     cell_dbind(layout_cell(layout1, 1, 4), FTool, real32_t, vpadding);
@@ -2739,19 +2737,27 @@ void propedit_set(Panel *panel, DForm *form, const DSelect *cellsel, const DSele
     PropData *data = panel_get_data(panel, PropData);
     cassert_no_null(data);
     data->form = form;
-    data->has_cell = (bool_t)(cellsel != NULL);
-    data->has_layout = (bool_t)(laysel != NULL);
 
     if (cellsel != NULL)
     {
         cassert(cellsel->elem == ekLAYELEM_CELL);
+        data->has_cell = TRUE;
         data->cellsel = *cellsel;
+    }
+    else
+    {
+        data->has_cell = FALSE;
     }
 
     if (laysel != NULL)
     {
         cassert(laysel->elem != ekLAYELEM_CELL);
+        data->has_layout = TRUE;
         data->laysel = *laysel;
+    }
+    else
+    {
+        data->has_layout = FALSE;
     }
 
     /* Unbind all objects in edition */
@@ -2800,11 +2806,13 @@ void propedit_set(Panel *panel, DForm *form, const DSelect *cellsel, const DSele
             /* Promote from Layout drawer only in main layout. Sublayouts are promoted from Cell drawer */
             layout_show_row(data->layout_layout, 9, (bool_t)(cellsel == NULL));
 
-            /* Column or row margin clicked in canvas: Show its properties */
+            /* Margin clicked in canvas: Show its properties */
             if (laysel->elem == ekLAYELEM_MARGIN_COLUMN)
                 designer_drawer_open(data->app, ekDRAWER_COLUMN_PROPS);
             else if (laysel->elem == ekLAYELEM_MARGIN_ROW)
                 designer_drawer_open(data->app, ekDRAWER_ROW_PROPS);
+            else if (laysel->elem == ekLAYELEM_MARGIN_LEFT || laysel->elem == ekLAYELEM_MARGIN_TOP || laysel->elem == ekLAYELEM_MARGIN_RIGHT || laysel->elem == ekLAYELEM_MARGIN_BOTTOM)
+                designer_drawer_open(data->app, ekDRAWER_LAYOUT_PROPS);
         }
 
         /* Cell drawer is hidden in main layout (it is not contained in any cell) */
