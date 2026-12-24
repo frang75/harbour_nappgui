@@ -9,9 +9,10 @@
     - [Margins, alignments and sizes](#margins-alignments-and-sizes)
 * [Simulate Forms](#simulate-forms)
 * [Add/remove columns](#addremove-columns-and-rows)
-* [Promote layouts](#promote-layouts)
+* [Promote cells](#promote-cells)
 * [Radio groups](#radio-groups)
 * [Select, Cut, Copy, Paste, Delete](#select-cut-copy-paste-delete)
+* [Cell names](#cell-names)
 * [Undo, Redo](#undo-redo)
 * [Duplicate forms](#duplicate-forms)
 * [Save, Export](#save-export)
@@ -215,9 +216,9 @@ While our form is fully functional, it is not very aesthetic. Let's give it some
 
 * We start by aligning the Toolbar to the left. We click on the first button of the toolbar on the canvas.
 
-* After clicking, the _Object inspector_ provides us with the "path" from the original cell to the toolbutton, passing through the hierarchy of intermediate cells and sublayouts.
+* After clicking, the _Object inspector_ provides us with the "path" from the main layout to the toolbutton, passing through the hierarchy of intermediate sublayouts. Each row is a single object: the main layout, a sublayout or a widget.
 
-* Click on `cell1` which identifies the cell that contains the entire _Horizontal Grid_ of the toolbar.
+* Click on `layout2` which identifies the cell that contains the entire _Horizontal Grid_ of the toolbar.
 
 * In _Property Editor_ `Cell Properties`, `HAling::Left`.
 
@@ -247,7 +248,7 @@ While our form is fully functional, it is not very aesthetic. Let's give it some
 
 * Let's now work on the margins and spacing of the interior data area.
 
-* Click on the _Label_ `Inclusão de empresa`. Then click on the _Object Inspector_ on the top item (`layout3::Grid Layout`). With this we will have the 2x6 Grid Layout in _Property Editor_.
+* Click on the _Label_ `Inclusão de empresa`. Then click on the _Object Inspector_ on the item `layout3` (_Grid Layout 2x6_). With this we will have the 2x6 Grid Layout in _Property Editor_: the `Cell properties` of the cell that contains it, followed by its `Layout properties`, `Column properties` and `Row properties`.
 
     ![format7](./images/format7.png)
 
@@ -269,7 +270,7 @@ While our form is fully functional, it is not very aesthetic. Let's give it some
 
 * Now we are going to leave some space between the 2x6 Grid and the Toolbar and the action button. We could do it perfectly using the `Top/Bottom` properties of the _Layout Properties_, but we are going to do it another way.
 
-* Click on any control on the form. In _Object Inspector_ select _Vertial Layout_ 1x3. This is the main layout that contains the stack with the three parts of the form (toolbar, edit area and button area). Now we go to `Row 0` and `Bottom 10`. We see the separation between the first two cells of the main stack.
+* Click on any control on the form. In _Object Inspector_ select `layout1` (_Vertical Layout 1x3_). This is the layout that contains the stack with the three parts of the form (toolbar, edit area and button area). Now we go to `Row 0` and `Bottom 10`. We see the separation between the first two cells of the main stack.
 
     ![format11](./images/format11.png)
 
@@ -301,7 +302,7 @@ While our form is fully functional, it is not very aesthetic. Let's give it some
 
 The number of columns/rows available in each layout/grid are defined at creation time using the _Horizontal Layout_, _Vertical Layout_, _Grid Layout_ widgets. However, we may need to add or remove columns/rows later.
 
-* Select the central 2x6 layout in the _Object Inspector_.
+* Select the central 2x6 layout (`layout3`) in the _Object Inspector_.
 
 * In `Column properties` select column 1.
 
@@ -321,15 +322,15 @@ The number of columns/rows available in each layout/grid are defined at creation
 
 > **Important:** When a row/column is deleted, all widgets/sublayouts of the deleted cells are lost. If we have done it accidentally, we can recover them with `Undo`.
 
-## Promote layouts
+## Promote cells
 
 It is possible that, during the useful life of the form, we need to make changes to its structure that cannot be implemented by adding columns or rows to the layouts. Let's imagine that we want to add an image to the left of the data area. In our general structure of 3 vertical cells, we occupy the center cell with a 2x6 layout with the data area. If we add a column to the left, said column will have 6 cells and not one to place the image, which is what we are looking for.
 
-**Promoting a layout** means creating a top-level layout, leaving the current layout as a cell to the right, left, top or bottom. We will see it better with an example.
+**Promoting a cell** replaces it with a new 2x1 (left/right) or 1x2 (top/bottom) layout, moving the cell to one side and leaving a free cell on the other. It works with any cell: with a widget, with a sublayout or empty. We will see it better with an example.
 
-* Select the central 2x6 layout again.
+* Select the central 2x6 layout (`layout3`) again.
 
-* Press the button ![promote](images/promote_right16.png) _Promote this layout to a right cell_.
+* In `Cell properties`, press the button ![promote](images/promote_right16.png) _Promote this cell to a right cell_.
 
 * You will see a cell appear on the left.
 
@@ -347,17 +348,13 @@ It is possible that, during the useful life of the form, we need to make changes
 
     ![promote4](./images/promote4.png)
 
-What has really happened is that the 2x6 layout has been transformed into a 2x1 layout, adding the previous 2x6 to the right cell, leaving the left cell free. In this free cell, you could add a new sublayout, instead of a widget if the situation requires it.
-
-### Promote cells
-
-The same buttons are available in `Cell properties`. **Promoting a cell** replaces it with a new 2x1 (left/right) or 1x2 (top/bottom) layout, moving the cell to one side and leaving a free cell on the other. It works with any cell: with a widget, with a sublayout or empty.
+What has really happened is that the cell `layout3` has been replaced by a new 2x1 layout, moving the 2x6 layout to the right cell and leaving the left cell free. In this free cell, you could add a new sublayout, instead of a widget if the situation requires it.
 
 * The promoted cell remains the same cell: its content, its name and all its properties (alignment, padding, tabstop, widget properties) are moved to the new location. The forms code that accesses the cell by its name does not need to be changed.
 * The cell that now contains the new layout receives a new automatic name.
 * Promoting an empty cell is a quick way to split it while building the skeleton of the form.
 
-> **Important:** Promoting a sublayout from `Layout properties` or promoting the _Layout Cell_ that contains it (in the _Object Inspector_) produces exactly the same result. Only the top-level layout, which is not contained in any cell, must be promoted from `Layout properties`.
+> **Important:** The main layout is not contained in any cell, so it is promoted from `Layout properties` (the `Promote` buttons only appear there when `Main` is selected). A new main layout is created, moving the current one to the left, right, top or bottom cell.
 
 ## Radio groups
 
@@ -385,18 +382,18 @@ More information in the [official NAppGUI documentation](https://nappgui.com/en/
 
 ## Select, Cut, Copy, Paste, Delete
 
-By pressing `Select` (![select](images/cursor16.png)) in the _Widget Selector_ and clicking on any cell on the canvas, the _Object Inspector_ will reflect the layout/sublayouts path from the origin to the selected cell. For example, by clicking on the last Edit Box.
+By pressing `Select` (![select](images/cursor16.png)) in the _Widget Selector_ and clicking on any cell on the canvas, the _Object Inspector_ will reflect the path from the main layout to the selected cell, with one row per object. For example, by clicking on the last Edit Box.
 
-* `layout0`: Origin layout 1x1.
-* `cell0` : Cell (0,0) in `layout0`.
-* `layout1`: Vertical layout 1x3.
-* `cell1`: Cell (0,1) in `layout1` (middle cell).
-* `layout3`: Grid layout 2x6.
-* `cell23`: Selected EditBox cell.
+* `Main`: Main layout 1x1. It is not contained in any cell, so it has no name.
+* `layout1`: Cell (0,0) in `Main`, which contains the Vertical layout 1x3.
+* `layout3`: Cell (0,1) in `layout1` (middle cell), which contains the Grid layout 2x6.
+* `edit3`: Selected EditBox cell.
+
+When a sublayout is selected, the _Property Editor_ shows `Cell properties` followed by `Layout properties`, `Column properties` and `Row properties`, in the same way that a widget shows `Cell properties` followed by its own properties. When `Main` is selected, only the layout properties are shown. In the "Layout design view", the column and row of the child cell that continues the path are highlighted (`Col i`, `Row j`) inside the selected layout. Clicking on a layout margin in the canvas automatically opens the related drawer (`Layout properties`, `Column properties` or `Row properties`).
 
 ![select1](./images/select1.png)
 
-Now we can select in _Object Inspector_ any (layout/cell) on the path from the origin to the widget. From a selection we can use any standard clipboard operation:
+Now we can select in _Object Inspector_ any object on the path from the main layout to the widget. From a selection we can use any standard clipboard operation:
 
 * Cut (![cut](images/cut16.png)). Copies the selection content to the clipboard and deletes the selection. It has no effect if nothing is selected or an empty cell is selected.
 
@@ -408,9 +405,9 @@ Now we can select in _Object Inspector_ any (layout/cell) on the path from the o
 
 Let's see this working with an example:
 
-* Select in the _Object Inspector_ `Grid Layout 2x6`, then `Edit->Copy`.
+* Select in the _Object Inspector_ `layout3` (_Grid Layout 2x6_), then `Edit->Copy`.
 
-* Now in `Layout properties` press `Promote Left`. A free cell will appear to the right.
+* Now in `Cell properties` press `Promote Left`. A free cell will appear to the right.
 
 * Click on the new cell and then `Edit->Paste`. You will notice that an exact copy of the entire layout (2x6) has been made in the new cell.
 
@@ -421,6 +418,25 @@ Let's see this working with an example:
     ![copy3](./images/copy3.png)
 
     ![copy4](./images/copy4.png)
+
+## Cell names
+
+Each cell has a name, which is used to locate it at run time (from Harbour code using HBNAP). The main layout has no name, since it is not contained in any cell. Sublayouts have no name of their own either: they are identified by the name of the cell that contains them.
+
+By default, the Designer assigns automatic names based on the content of the cell:
+
+* Empty cells are named `empty` (without numeric suffix). There can be many cells with this name.
+* Cells with content are named with the widget type and a number: `label1`, `edit2`, `check1`, `layout3`, etc. The number is the first one not used by another cell of the same type in the form.
+* The automatic name changes if the content of the cell changes. For example, when deleting the widget the cell returns to `empty`, and when adding a different widget it receives a new name.
+* The dialog that appears when adding a widget already shows the name that the cell will receive.
+
+When we write a name in `Cell properties` it becomes a user name, which is kept even if the content of the cell changes. If we delete the name (empty text), the cell returns to its automatic name.
+
+> **Important:** To access a cell from code, give it a user name. Automatic names may change when editing the form (deleting, pasting or replacing widgets), so code using them could stop working without notice.
+
+* Duplicated names are allowed, but they are shown in red in the _Object Inspector_ and in the `Name` field (with the tooltip "Duplicated name"). At run time only the first cell with that name will be found.
+* When pasting, cells with automatic names receive new names. Cells with user names keep them, unless they clash with an existing name; in that case they receive an automatic name.
+* Forms created with previous versions of the Designer keep all their names (`cell0`, `cell1`, ...) as user names. The automatic naming only applies to new cells. To use it in an existing cell, delete its name.
 
 ## Undo, Redo
 
@@ -452,7 +468,7 @@ NAppGUI is prepared to support resizing of forms and windows. All calculation is
 
 Although this form is not intended to be sizable, we are going to look for a better effect. In the vertical, we want it to only expand the button area, leaving the toolbar area and the data area fixed.
 
-* We select _Vertical Layout_ in the _Object Inspector_.
+* We select `layout1` (_Vertical Layout_) in the _Object Inspector_.
 
 * We go to `Row 2` and press the ![rowexp](./images/rowexp16.png) `Mark/unmark this row as expandable` button. What this causes is that only the third vertical cell (the one containing the button) expands horizontally.
 
@@ -466,7 +482,7 @@ Although this form is not intended to be sizable, we are going to look for a bet
 
     ![resize4](./images/resize4.png)
 
-* In the case of horizontal, we select _Grid Layout_ 2x6 in the _Object Inspector_.
+* In the case of horizontal, we select `layout3` (_Grid Layout 2x6_) in the _Object Inspector_.
 
 * In `Column 1`, we mark the ![colexp](./images/colexp16.png) button to indicate that only column 1 will be dimensionable, leaving column 0 (the one with the texts) fixed.
 
@@ -520,7 +536,7 @@ Like colors, the font selector can be present in different widgets. In general, 
 
 Layouts are rectangular grids (columns x rows) where we can place elements (widgets). More information in the [official NAppGUI documentation](https://nappgui.com/en/gui/layout.html).
 
-- **Name:** Layout name. Useful to access the element at run time.
+When a sublayout is selected, these properties are shown after the `Cell properties` of the cell that contains it. Layouts have no name of their own: a sublayout is identified by the name of its cell (see [Cell names](#cell-names)).
 
 - **Top:** Top margin (in pixels).
 
@@ -537,6 +553,8 @@ Layouts are rectangular grids (columns x rows) where we can place elements (widg
 - **Background:** Layout background color. See [Color Properties](#color-properties).
 
 - **Group:** If we check, the typical border/background of GroupBoxes with native appearance will be drawn. Additionally, we can assign a title for the group. Typically, this option will flatten the previous Border/Background colors. It is advisable that these are unchecked.
+
+- **Promote:** Only in the main layout. Creates a new main layout, moving the current one to the left, right, top or bottom cell. See [Promote cells](#promote-cells). Sublayouts are promoted from `Cell properties`.
 
 ### Column properties (layout)
 
@@ -558,7 +576,7 @@ Within the layout we have the **Row** dropdown to select properties by row (0, n
 
 For each interior element of a layout (cell), a series of properties are defined. More information in the [official NAppGUI documentation](https://nappgui.com/en/gui/cell.html).
 
-- **Name:** Cell name. Useful to access the element at run time.
+- **Name:** Cell name. Used to locate the cell (widget or sublayout) at run time. Leave it empty to get an automatic name. Duplicated names are shown in red. See [Cell names](#cell-names).
 
 - **HAlign:** Horizontal alignment. Effective when the cell width is greater than the component size.
 
