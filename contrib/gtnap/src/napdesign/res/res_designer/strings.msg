@@ -215,6 +215,9 @@ TEXT_QUIT           Quit
 TEXT_OPEN_CAPTION   Select the form folder you want to work with.
 TEXT_ERROR_NAME     Error in form name
 TEXT_NAME_EXISTS    Form name '%s' already exists
+TEXT_ERROR_READ     Error reading form
+TEXT_FORM_CORRUPT   Error reading form '%s'. The file may be corrupt.
+TEXT_FORM_NEWER     Form '%s' was created with a newer version of Designer. Please update Designer to the latest version.
 TEXT_REMOVE_COLC    Remove column
 TEXT_REMOVE_ROWC    Remove row
 TEXT_NO_REMOVE_COL  Column '0' of layout '%s' can't be removed. At least, one column is required in the layout.

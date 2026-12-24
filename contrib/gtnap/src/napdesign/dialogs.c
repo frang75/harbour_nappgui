@@ -312,6 +312,23 @@ void dialog_form_name_exists(Window *parent, const Font *font, const char_t *nam
 
 /*---------------------------------------------------------------------------*/
 
+void dialog_read_form_error(Window *parent, const Font *font, const char_t *name, const fferror_t error)
+{
+    DialogData data = i_dialog_data();
+    Layout *layout = layout_create(1, 1);
+    String *caption = NULL;
+    cassert(error != ekFFORM_OK);
+    if (error == ekFFORM_NEWER)
+        caption = str_printf(gui_text(TEXT_FORM_NEWER), name);
+    else
+        caption = str_printf(gui_text(TEXT_FORM_CORRUPT), name);
+    i_modal_launch(parent, &data, layout, font, ERROR24_PNG, TEXT_ERROR_READ, tc(caption), ekDBUT_ONLY_OK);
+    str_destroy(&caption);
+    i_remove_dialog_data(&data);
+}
+
+/*---------------------------------------------------------------------------*/
+
 void dialog_no_remove_col(Window *parent, const Font *font, const char_t *layout_name)
 {
     DialogData data = i_dialog_data();

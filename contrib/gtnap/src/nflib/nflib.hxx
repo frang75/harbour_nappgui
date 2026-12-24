@@ -86,6 +86,13 @@ typedef enum _valign_t
     ekVALIGN_JUSTIFY
 } valign_t;
 
+typedef enum _fferror_t
+{
+    ekFFORM_OK,
+    ekFFORM_CORRUPT,
+    ekFFORM_NEWER
+} fferror_t;
+
 /* Don't change the order. Add new values to end */
 typedef enum _pos_t
 {

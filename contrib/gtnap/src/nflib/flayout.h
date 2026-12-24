@@ -6,6 +6,8 @@ __EXTERN_C
 
 _nflib_api FLayout *flayout_create(const uint32_t ncols, const uint32_t nrows);
 
+_nflib_api uint16_t flayout_version(void);
+
 _nflib_api FLayout *flayout_read(Stream *stm);
 
 _nflib_api FLayout *flayout_read_with_vers(Stream *stm, const uint16_t vers);

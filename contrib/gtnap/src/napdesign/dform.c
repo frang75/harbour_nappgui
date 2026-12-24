@@ -357,10 +357,10 @@ DForm *dform_empty(Designer *app)
 
 /*---------------------------------------------------------------------------*/
 
-DForm *dform_read(Stream *stm, Designer *app)
+DForm *dform_read(Stream *stm, Designer *app, fferror_t *error)
 {
-    FForm *fform = fform_read(stm);
-    if (stm_state(stm) == ekSTOK)
+    FForm *fform = fform_read(stm, error);
+    if (fform != NULL)
     {
         DForm *form = i_dform(app, &fform);
         cassert_no_null(form);
@@ -368,11 +368,8 @@ DForm *dform_read(Stream *stm, Designer *app)
         i_undo_add_frame(form);
         return form;
     }
-    else
-    {
-        ptr_destopt(fform_destroy, &fform, FForm);
-        return NULL;
-    }
+
+    return NULL;
 }
 
 /*---------------------------------------------------------------------------*/

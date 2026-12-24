@@ -43,10 +43,14 @@ static NForm *i_from_stream(Stream **stm)
     cassert_no_null(stm);
     if (*stm != NULL)
     {
-        NForm *form = heap_new0(NForm);
-        form->fform = fform_read(*stm);
+        FForm *fform = fform_read(*stm, NULL);
         stm_close(stm);
-        return form;
+        if (fform != NULL)
+        {
+            NForm *form = heap_new0(NForm);
+            form->fform = fform;
+            return form;
+        }
     }
 
     return NULL;

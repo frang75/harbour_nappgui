@@ -6,6 +6,8 @@ void dialog_dbind(void);
 
 void dialog_form_name_exists(Window *parent, const Font *font, const char_t *name);
 
+void dialog_read_form_error(Window *parent, const Font *font, const char_t *name, const fferror_t error);
+
 void dialog_no_remove_col(Window *parent, const Font *font, const char_t *layout_name);
 
 void dialog_no_remove_row(Window *parent, const Font *font, const char_t *layout_name);

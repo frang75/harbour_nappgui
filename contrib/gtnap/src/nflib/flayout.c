@@ -739,6 +739,13 @@ static void i_read_cell(Stream *stm, FCell *cell, const uint16_t *vers)
 
 /*---------------------------------------------------------------------------*/
 
+uint16_t flayout_version(void)
+{
+    return i_VERSION;
+}
+
+/*---------------------------------------------------------------------------*/
+
 FLayout *flayout_read(Stream *stm)
 {
     uint16_t vers = stm_read_u16(stm);

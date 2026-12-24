@@ -6,7 +6,7 @@ __EXTERN_C
 
 FForm *fform_create(void);
 
-FForm *fform_read(Stream *stm);
+FForm *fform_read(Stream *stm, fferror_t *error);
 
 void fform_destroy(FForm **form);
 

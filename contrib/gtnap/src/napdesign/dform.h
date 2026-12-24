@@ -4,7 +4,7 @@
 
 DForm *dform_empty(Designer *app);
 
-DForm *dform_read(Stream *stm, Designer *app);
+DForm *dform_read(Stream *stm, Designer *app, fferror_t *error);
 
 DForm *dform_copy(const DForm *form);
 

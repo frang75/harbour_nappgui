@@ -217,10 +217,12 @@ static void i_update_form_controls(Designer *app, const bool_t enable)
         if (app->config.sel_form != UINT32_MAX)
         {
             enable_run = TRUE;
-            enable_remove = TRUE;
             enable_rename = TRUE;
             enable_duplicate = (bool_t)(arrpt_get(app->forms, app->config.sel_form, DForm) != NULL);
         }
+
+        /* Unreadable forms can be removed (selected in list, but not in sel_form) */
+        enable_remove = (bool_t)(listbox_get_selected(app->form_list) != UINT32_MAX);
     }
 
     arrpt_foreach(form, app->forms, DForm)
@@ -244,9 +246,14 @@ static void i_update_form_controls(Designer *app, const bool_t enable)
 
 /*---------------------------------------------------------------------------*/
 
-static void i_open_form(Designer *app, const uint32_t index)
+/*
+ * Returns FALSE if the form can't be read. In this case, the form is not selected (sel_form = UINT32_MAX).
+ * user: The form has been selected by the user (show the error dialog and keep it marked in list).
+ */
+static bool_t i_open_form(Designer *app, const uint32_t index, const bool_t user)
 {
     DForm *form = NULL;
+    bool_t ok = TRUE;
     cassert_no_null(app);
     if (index != UINT32_MAX)
     {
@@ -255,31 +262,52 @@ static void i_open_form(Designer *app, const uint32_t index)
         {
             const char_t *name = i_list_text(app->form_list, index);
             String *path = str_cpath("%s/%s.%s", tc(app->config.folder_path), name, i_FILE_EXT);
+            fferror_t error = ekFFORM_CORRUPT;
             Stream *stm = NULL;
             DForm **forms = arrpt_all(app->forms, DForm);
             stm = stm_from_file(tc(path), NULL);
             if (stm != NULL)
             {
-                form = dform_read(stm, app);
+                form = dform_read(stm, app, &error);
                 stm_close(&stm);
             }
 
             forms[index] = form;
-            str_destroy(&path);
-        }
 
-        if (form != NULL)
-        {
-            bool_t can_undo = dform_can_undo(form);
-            bool_t can_redo = dform_can_redo(form);
-            dform_compose(form);
-            dform_set(form, app->inspect, app->propedit);
-            dform_origin(form, v2df(50, 50));
-            designer_undo_controls(app, can_undo, can_redo);
+            /* The form is not cached: It will be read again in the next try */
+            if (form == NULL)
+            {
+                ok = FALSE;
+                app->config.sel_form = UINT32_MAX;
+                if (user == TRUE)
+                    dialog_read_form_error(app->window, app->default_font, name, error);
+                else
+                    listbox_select(app->form_list, index, FALSE);
+            }
+
+            str_destroy(&path);
         }
     }
 
+    if (form != NULL)
+    {
+        bool_t can_undo = dform_can_undo(form);
+        bool_t can_redo = dform_can_redo(form);
+        dform_compose(form);
+        dform_set(form, app->inspect, app->propedit);
+        dform_origin(form, v2df(50, 50));
+        designer_undo_controls(app, can_undo, can_redo);
+    }
+    else
+    {
+        /* No form (or unreadable): Blank canvas, inspector and property editor */
+        inspect_set(app->inspect, NULL);
+        propedit_set(app->propedit, NULL, NULL, NULL);
+        designer_undo_controls(app, FALSE, FALSE);
+    }
+
     view_update(app->canvas);
+    return ok;
 }
 
 /*---------------------------------------------------------------------------*/
@@ -317,10 +345,18 @@ static void i_init_forms(Designer *app, const char_t *path)
         n = arrpt_size(app->forms, DForm);
         if (n > 0)
         {
-            if (app->config.sel_form >= n)
-                app->config.sel_form = 0;
-            i_open_form(app, app->config.sel_form);
-            listbox_select(app->form_list, app->config.sel_form, TRUE);
+            /* UINT32_MAX: No form selected (e.g. last selected form was unreadable) */
+            if (app->config.sel_form != UINT32_MAX)
+            {
+                if (app->config.sel_form >= n)
+                    app->config.sel_form = 0;
+                if (i_open_form(app, app->config.sel_form, FALSE) == TRUE)
+                    listbox_select(app->form_list, app->config.sel_form, TRUE);
+            }
+            else
+            {
+                i_open_form(app, UINT32_MAX, FALSE);
+            }
         }
         else
         {
@@ -393,7 +429,11 @@ static void i_OnOpenFormsClick(Designer *app, Event *e)
     {
         const char_t *folder = comwin_select_dir(app->window, gui_text(TEXT_OPEN_CAPTION), tc(app->config.folder_path));
         if (folder != NULL)
+        {
+            /* New folder: Select the first form */
+            app->config.sel_form = 0;
             i_init_forms(app, folder);
+        }
     }
 }
 
@@ -500,7 +540,7 @@ static void i_OnDuplicateFormClick(Designer *app, Event *e)
             arrpt_insert(app->forms, pos, cform, DForm);
             listbox_select(app->form_list, pos, TRUE);
             app->config.sel_form = pos;
-            i_open_form(app, pos);
+            i_open_form(app, pos, TRUE);
             i_update_form_controls(app, TRUE);
             str_destroy(&filename);
         }
@@ -633,9 +673,13 @@ static void i_OnSkeletonClick(Designer *app, Event *e)
 static void i_OnRemoveClick(Designer *app, Event *e)
 {
     const char_t *name = NULL;
+    uint32_t sel = UINT32_MAX;
     cassert_no_null(app);
     unref(e);
-    name = i_list_text(app->form_list, app->config.sel_form);
+    /* Unreadable forms are selected in list, but not in app->config.sel_form */
+    sel = listbox_get_selected(app->form_list);
+    cassert(sel != UINT32_MAX);
+    name = i_list_text(app->form_list, sel);
     if (dialog_remove_form(app->window, app->default_font, name) == TRUE)
     {
         String *path = str_cpath("%s/%s.%s", tc(app->config.folder_path), name, i_FILE_EXT);
@@ -647,14 +691,13 @@ static void i_OnRemoveClick(Designer *app, Event *e)
         if (removed == TRUE)
         {
             uint32_t n = UINT32_MAX;
-            listbox_del_elem(app->form_list, app->config.sel_form);
-            arrpt_delete(app->forms, app->config.sel_form, i_destroy_form_opt, DForm);
+            listbox_del_elem(app->form_list, sel);
+            arrpt_delete(app->forms, sel, i_destroy_form_opt, DForm);
             n = arrpt_size(app->forms, DForm);
 
             if (n > 0)
             {
-                if (app->config.sel_form >= n)
-                    app->config.sel_form = n - 1;
+                app->config.sel_form = sel < n ? sel : n - 1;
                 listbox_select(app->form_list, app->config.sel_form, TRUE);
             }
             else
@@ -662,7 +705,7 @@ static void i_OnRemoveClick(Designer *app, Event *e)
                 app->config.sel_form = UINT32_MAX;
             }
 
-            i_open_form(app, app->config.sel_form);
+            i_open_form(app, app->config.sel_form, FALSE);
             i_update_form_controls(app, TRUE);
         }
 
@@ -1135,7 +1178,7 @@ static void i_OnFormSelect(Designer *app, Event *e)
     const EvButton *p = event_params(e, EvButton);
     cassert_no_null(app);
     app->config.sel_form = p->index;
-    i_open_form(app, app->config.sel_form);
+    i_open_form(app, app->config.sel_form, TRUE);
     i_update_form_controls(app, TRUE);
 }
 
