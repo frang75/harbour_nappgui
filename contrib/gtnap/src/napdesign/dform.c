@@ -69,6 +69,13 @@
 
 typedef struct _undoframe_t UndoFrame;
 
+typedef enum _newres_t
+{
+    ekNEW_NONE,
+    ekNEW_ADDED,
+    ekNEW_CANCEL
+} newres_t;
+
 struct _undoframe_t
 {
     FForm *fform;
@@ -194,7 +201,7 @@ static bool_t i_name_exists(const FLayout *flayout, const char_t *name, const FC
  * - Cells with content: '<prefix><n>', 'n' the first free number for that prefix.
  * - Cells renamed by the user (user_name == TRUE) never change.
  */
-static void i_cell_autoname(const DForm *form, FCell *fcell)
+static void i_cell_autoname_as(const DForm *form, FCell *fcell, const celltype_t type)
 {
     cassert_no_null(form);
     cassert_no_null(form->fform);
@@ -202,13 +209,13 @@ static void i_cell_autoname(const DForm *form, FCell *fcell)
     if (fcell->user_name == TRUE)
         return;
 
-    if (fcell->type == ekCELL_TYPE_EMPTY)
+    if (type == ekCELL_TYPE_EMPTY)
     {
         str_upd(&fcell->name, i_EMPTY_NAME);
     }
     else
     {
-        const char_t *prefix = i_name_prefix(fcell->type);
+        const char_t *prefix = i_name_prefix(type);
         char_t name[64];
         uint32_t n = 1;
         for (;;)
@@ -221,6 +228,14 @@ static void i_cell_autoname(const DForm *form, FCell *fcell)
 
         str_upd(&fcell->name, name);
     }
+}
+
+/*---------------------------------------------------------------------------*/
+
+static void i_cell_autoname(const DForm *form, FCell *fcell)
+{
+    cassert_no_null(fcell);
+    i_cell_autoname_as(form, fcell, fcell->type);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -600,6 +615,25 @@ static void i_sel_remove_cell(const DSelect *sel)
 
 /*---------------------------------------------------------------------------*/
 
+static void i_paste_cell_name(const DForm *form, FCell *fcell)
+{
+    cassert_no_null(form);
+    cassert_no_null(fcell);
+    if (fcell->user_name == TRUE && i_name_exists(form->fform->layout, tc(fcell->name), fcell) == TRUE)
+        fcell->user_name = FALSE;
+
+    i_cell_autoname(form, fcell);
+
+    if (fcell->type == ekCELL_TYPE_LAYOUT)
+    {
+        arrst_foreach(scell, fcell->widget.layout->cells, FCell)
+            i_paste_cell_name(form, scell);
+        arrst_end()
+    }
+}
+
+/*---------------------------------------------------------------------------*/
+
 static void i_copy_cell_props(const FCell *fcell, const DSelect *sel)
 {
     FCell *sfcell = NULL;
@@ -608,6 +642,7 @@ static void i_copy_cell_props(const FCell *fcell, const DSelect *sel)
     sfcell = flayout_cell(sel->flayout, sel->col, sel->row);
     cassert(sfcell->type == fcell->type);
     str_upd(&sfcell->name, tc(fcell->name));
+    sfcell->user_name = fcell->user_name;
     sfcell->halign = fcell->halign;
     sfcell->valign = fcell->valign;
 }
@@ -945,6 +980,447 @@ static void i_sel_copy_path(ArrSt(DSelect) *dest, const ArrSt(DSelect) *src)
 
 /*---------------------------------------------------------------------------*/
 
+static celltype_t i_widget_celltype(const widget_t widget)
+{
+    switch (widget)
+    {
+    case ekWIDGET_LABEL:
+        return ekCELL_TYPE_LABEL;
+    case ekWIDGET_PUSH_BUTTON:
+        return ekCELL_TYPE_BUTTON;
+    case ekWIDGET_CHECK_BUTTON:
+        return ekCELL_TYPE_CHECK;
+    case ekWIDGET_RADIO_BUTTON:
+        return ekCELL_TYPE_RADIO;
+    case ekWIDGET_TOOL_BUTTON:
+        return ekCELL_TYPE_TOOL;
+    case ekWIDGET_POPUP:
+        return ekCELL_TYPE_POPUP;
+    case ekWIDGET_EDITBOX:
+        return ekCELL_TYPE_EDIT;
+    case ekWIDGET_COMBOBOX:
+        return ekCELL_TYPE_COMBO;
+    case ekWIDGET_TABS:
+        return ekCELL_TYPE_TABS;
+    case ekWIDGET_LISTBOX:
+        return ekCELL_TYPE_LISTBOX;
+    case ekWIDGET_HORZ_SLIDER:
+        return ekCELL_TYPE_SLIDER;
+    case ekWIDGET_VERT_SLIDER:
+        return ekCELL_TYPE_VSLIDER;
+    case ekWIDGET_PROGRESS:
+        return ekCELL_TYPE_PROGRESS;
+    case ekWIDGET_CUSTOMVIEW:
+        return ekCELL_TYPE_VIEW;
+    case ekWIDGET_SCROLLVIEW:
+        return ekCELL_TYPE_SCROLL_VIEW;
+    case ekWIDGET_TEXTVIEW:
+        return ekCELL_TYPE_TEXT;
+    case ekWIDGET_IMAGEVIEW:
+        return ekCELL_TYPE_IMAGE;
+    case ekWIDGET_TABLEVIEW:
+        return ekCELL_TYPE_TABLEVIEW;
+    case ekWIDGET_DATEVIEW:
+        return ekCELL_TYPE_DATEVIEW;
+    case ekWIDGET_PANEL:
+        return ekCELL_TYPE_PANEL;
+    case ekWIDGET_HORZ_LINE:
+        return ekCELL_TYPE_HLINE;
+    case ekWIDGET_VERT_LINE:
+        return ekCELL_TYPE_VLINE;
+    case ekWIDGET_VERT_LAYOUT:
+    case ekWIDGET_HORZ_LAYOUT:
+    case ekWIDGET_GRID_LAYOUT:
+        return ekCELL_TYPE_LAYOUT;
+    case ekWIDGET_SELECT:
+        break;
+    default:
+        cassert_default(widget);
+    }
+
+    return ekCELL_TYPE_EMPTY;
+}
+
+/*---------------------------------------------------------------------------*/
+
+static newres_t i_new_widget(DForm *form, Window *window, Panel *inspect, Panel *propedit, const Font *font, const widget_t widget, DSelect *sel)
+{
+    const char_t *folder_path = NULL;
+    const DColors *colors = NULL;
+    cassert_no_null(form);
+    cassert_no_null(form->dlayout);
+    cassert_no_null(sel);
+    folder_path = designer_folder_path(form->app);
+    colors = designer_colors(form->app);
+    switch (widget)
+    {
+    case ekWIDGET_SELECT:
+        break;
+
+    case ekWIDGET_LABEL:
+    {
+        FLabel *flabel = dialog_new_label(window, font, sel);
+        if (flabel != NULL)
+        {
+            i_new_label(flabel, sel);
+            i_after_new_widget(form, inspect, propedit, sel);
+            return ekNEW_ADDED;
+        }
+        else
+        {
+            return ekNEW_CANCEL;
+        }
+    }
+
+    case ekWIDGET_PUSH_BUTTON:
+    {
+        FButton *fbutton = dialog_new_button(window, font, sel);
+        if (fbutton != NULL)
+        {
+            i_new_button(fbutton, sel);
+            i_after_new_widget(form, inspect, propedit, sel);
+            return ekNEW_ADDED;
+        }
+        else
+        {
+            return ekNEW_CANCEL;
+        }
+    }
+
+    case ekWIDGET_CHECK_BUTTON:
+    {
+        FCheck *fcheck = dialog_new_check(window, font, sel);
+        if (fcheck != NULL)
+        {
+            i_new_check(fcheck, sel);
+            i_after_new_widget(form, inspect, propedit, sel);
+            return ekNEW_ADDED;
+        }
+        else
+        {
+            return ekNEW_CANCEL;
+        }
+    }
+
+    case ekWIDGET_RADIO_BUTTON:
+    {
+        FRadio *fradio = dialog_new_radio(window, font, sel);
+        if (fradio != NULL)
+        {
+            i_new_radio(fradio, sel);
+            i_after_new_widget(form, inspect, propedit, sel);
+            return ekNEW_ADDED;
+        }
+        else
+        {
+            return ekNEW_CANCEL;
+        }
+    }
+
+    case ekWIDGET_TOOL_BUTTON:
+    {
+        FTool *ftool = dialog_new_tool(window, font, sel, folder_path);
+        if (ftool != NULL)
+        {
+            i_new_tool(ftool, sel, folder_path, colors);
+            i_after_new_widget(form, inspect, propedit, sel);
+            return ekNEW_ADDED;
+        }
+        else
+        {
+            return ekNEW_CANCEL;
+        }
+    }
+
+    case ekWIDGET_POPUP:
+    {
+        FPopUp *fpopup = dialog_new_popup(window, font, sel);
+        if (fpopup != NULL)
+        {
+            i_new_popup(fpopup, sel, folder_path, colors);
+            i_after_new_widget(form, inspect, propedit, sel);
+            return ekNEW_ADDED;
+        }
+        else
+        {
+            return ekNEW_CANCEL;
+        }
+    }
+
+    case ekWIDGET_EDITBOX:
+    {
+        FEdit *fedit = dialog_new_edit(window, font, sel);
+        if (fedit != NULL)
+        {
+            i_new_edit(fedit, sel);
+            i_after_new_widget(form, inspect, propedit, sel);
+            return ekNEW_ADDED;
+        }
+        else
+        {
+            return ekNEW_CANCEL;
+        }
+    }
+
+    case ekWIDGET_COMBOBOX:
+    {
+        FCombo *fcombo = dialog_new_combo(window, font, sel);
+        if (fcombo != NULL)
+        {
+            i_new_combo(fcombo, sel);
+            i_after_new_widget(form, inspect, propedit, sel);
+            return ekNEW_ADDED;
+        }
+        else
+        {
+            return ekNEW_CANCEL;
+        }
+    }
+
+    case ekWIDGET_TABS:
+    {
+        FTabs *ftabs = dialog_new_tabs(window, font, sel);
+        if (ftabs != NULL)
+        {
+            i_new_tabs(ftabs, sel, folder_path, colors);
+            i_after_new_widget(form, inspect, propedit, sel);
+            return ekNEW_ADDED;
+        }
+        else
+        {
+            return ekNEW_CANCEL;
+        }
+    }
+
+    case ekWIDGET_LISTBOX:
+    {
+        FListBox *flistbox = dialog_new_listbox(window, font, sel);
+        if (flistbox != NULL)
+        {
+            i_new_listbox(flistbox, sel, folder_path, colors);
+            i_after_new_widget(form, inspect, propedit, sel);
+            return ekNEW_ADDED;
+        }
+        else
+        {
+            return ekNEW_CANCEL;
+        }
+    }
+
+    case ekWIDGET_HORZ_SLIDER:
+    {
+        FSlider *fslider = dialog_new_slider(window, font, sel);
+        if (fslider != NULL)
+        {
+            i_new_slider(fslider, sel);
+            i_after_new_widget(form, inspect, propedit, sel);
+            return ekNEW_ADDED;
+        }
+        else
+        {
+            return ekNEW_CANCEL;
+        }
+    }
+
+    case ekWIDGET_VERT_SLIDER:
+    {
+        FVSlider *fvslider = dialog_new_vslider(window, font, sel);
+        if (fvslider != NULL)
+        {
+            i_new_vslider(fvslider, sel);
+            i_after_new_widget(form, inspect, propedit, sel);
+            return ekNEW_ADDED;
+        }
+        else
+        {
+            return ekNEW_CANCEL;
+        }
+    }
+
+    case ekWIDGET_PROGRESS:
+    {
+        FProgress *fprogress = dialog_new_progress(window, font, sel);
+        if (fprogress != NULL)
+        {
+            i_new_progress(fprogress, sel);
+            i_after_new_widget(form, inspect, propedit, sel);
+            return ekNEW_ADDED;
+        }
+        else
+        {
+            return ekNEW_CANCEL;
+        }
+    }
+
+    case ekWIDGET_CUSTOMVIEW:
+    {
+        FView *fview = dialog_new_view(window, font, sel);
+        if (fview != NULL)
+        {
+            i_new_view(fview, sel, colors);
+            i_after_new_widget(form, inspect, propedit, sel);
+            return ekNEW_ADDED;
+        }
+        else
+        {
+            return ekNEW_CANCEL;
+        }
+    }
+
+    case ekWIDGET_SCROLLVIEW:
+    {
+        FSView *fsview = dialog_new_sview(window, font, sel);
+        if (fsview != NULL)
+        {
+            i_new_sview(fsview, sel, colors);
+            i_after_new_widget(form, inspect, propedit, sel);
+            return ekNEW_ADDED;
+        }
+        else
+        {
+            return ekNEW_CANCEL;
+        }
+    }
+
+    case ekWIDGET_TEXTVIEW:
+    {
+        FText *ftext = dialog_new_text(window, font, sel);
+        if (ftext != NULL)
+        {
+            i_new_text(ftext, sel);
+            i_after_new_widget(form, inspect, propedit, sel);
+            return ekNEW_ADDED;
+        }
+        else
+        {
+            return ekNEW_CANCEL;
+        }
+    }
+
+    case ekWIDGET_IMAGEVIEW:
+    {
+        FImage *fimage = dialog_new_image(window, font, sel, folder_path);
+        if (fimage != NULL)
+        {
+            i_new_image(fimage, sel, folder_path, colors);
+            i_after_new_widget(form, inspect, propedit, sel);
+            return ekNEW_ADDED;
+        }
+        else
+        {
+            return ekNEW_CANCEL;
+        }
+    }
+
+    case ekWIDGET_TABLEVIEW:
+    {
+        FTable *ftable = dialog_new_table(window, font, sel);
+        if (ftable != NULL)
+        {
+            i_new_table(ftable, sel);
+            i_after_new_widget(form, inspect, propedit, sel);
+            return ekNEW_ADDED;
+        }
+        else
+        {
+            return ekNEW_CANCEL;
+        }
+    }
+
+    case ekWIDGET_DATEVIEW:
+    {
+        FDate *fdate = dialog_new_date(window, font, sel);
+        if (fdate != NULL)
+        {
+            i_new_date(fdate, sel);
+            i_after_new_widget(form, inspect, propedit, sel);
+            return ekNEW_ADDED;
+        }
+        else
+        {
+            return ekNEW_CANCEL;
+        }
+    }
+
+    case ekWIDGET_PANEL:
+    {
+        FPanel *fpanel = dialog_new_panel(window, font, sel);
+        if (fpanel != NULL)
+        {
+            i_new_panel(fpanel, sel);
+            i_after_new_widget(form, inspect, propedit, sel);
+            return ekNEW_ADDED;
+        }
+        else
+        {
+            return ekNEW_CANCEL;
+        }
+    }
+
+    case ekWIDGET_HORZ_LINE:
+    {
+        FHline *fhline = dialog_new_hline(window, font, sel);
+        if (fhline != NULL)
+        {
+            i_new_hline(fhline, sel);
+            i_after_new_widget(form, inspect, propedit, sel);
+            return ekNEW_ADDED;
+        }
+        else
+        {
+            return ekNEW_CANCEL;
+        }
+    }
+
+    case ekWIDGET_VERT_LINE:
+    {
+        FVline *fvline = dialog_new_vline(window, font, sel);
+        if (fvline != NULL)
+        {
+            i_new_vline(fvline, sel);
+            i_after_new_widget(form, inspect, propedit, sel);
+            return ekNEW_ADDED;
+        }
+        else
+        {
+            return ekNEW_CANCEL;
+        }
+    }
+
+    case ekWIDGET_VERT_LAYOUT:
+    case ekWIDGET_HORZ_LAYOUT:
+    case ekWIDGET_GRID_LAYOUT:
+    {
+        FLayout *fsublayout = NULL;
+        if (widget == ekWIDGET_VERT_LAYOUT)
+            fsublayout = dialog_vertical_layout(window, font, sel);
+        else if (widget == ekWIDGET_HORZ_LAYOUT)
+            fsublayout = dialog_horizontal_layout(window, font, sel);
+        else
+            fsublayout = dialog_grid_layout(window, font, sel);
+
+        if (fsublayout != NULL)
+        {
+            i_layout_obj_names(fsublayout);
+            i_new_sublayout(fsublayout, sel, folder_path, colors);
+            i_after_new_widget(form, inspect, propedit, sel);
+            return ekNEW_ADDED;
+        }
+        else
+        {
+            return ekNEW_CANCEL;
+        }
+    }
+
+    default:
+        break;
+    }
+
+    return ekNEW_NONE;
+}
+
+/*---------------------------------------------------------------------------*/
+
 bool_t dform_OnClick(DForm *form, Window *window, Panel *inspect, Panel *propedit, const Font *font, const widget_t widget, const real32_t mouse_x, const real32_t mouse_y, const gui_mouse_t mbutton)
 {
     cassert_no_null(form);
@@ -958,373 +1434,22 @@ bool_t dform_OnClick(DForm *form, Window *window, Panel *inspect, Panel *propedi
             inspect_set(inspect, form);
             if (i_sel_empty_cell(&sel) == TRUE)
             {
-                const char_t *folder_path = designer_folder_path(form->app);
-                const DColors *colors = designer_colors(form->app);
-                cassert_no_null(form->dlayout);
+                FCell *fcell = flayout_cell(sel.flayout, sel.col, sel.row);
+                celltype_t ntype = i_widget_celltype(widget);
+                newres_t res = ekNEW_NONE;
 
-                switch (widget)
-                {
-                case ekWIDGET_SELECT:
-                    break;
+                /* The future cell name is shown in the 'New widget' dialog */
+                if (ntype != ekCELL_TYPE_EMPTY)
+                    i_cell_autoname_as(form, fcell, ntype);
 
-                case ekWIDGET_LABEL:
-                {
-                    FLabel *flabel = dialog_new_label(window, font, &sel);
-                    if (flabel != NULL)
-                    {
-                        i_new_label(flabel, &sel);
-                        i_after_new_widget(form, inspect, propedit, &sel);
-                        return TRUE;
-                    }
-                    else
-                    {
-                        return FALSE;
-                    }
-                }
+                res = i_new_widget(form, window, inspect, propedit, font, widget, &sel);
+                if (res == ekNEW_ADDED)
+                    return TRUE;
 
-                case ekWIDGET_PUSH_BUTTON:
-                {
-                    FButton *fbutton = dialog_new_button(window, font, &sel);
-                    if (fbutton != NULL)
-                    {
-                        i_new_button(fbutton, &sel);
-                        i_after_new_widget(form, inspect, propedit, &sel);
-                        return TRUE;
-                    }
-                    else
-                    {
-                        return FALSE;
-                    }
-                }
-
-                case ekWIDGET_CHECK_BUTTON:
-                {
-                    FCheck *fcheck = dialog_new_check(window, font, &sel);
-                    if (fcheck != NULL)
-                    {
-                        i_new_check(fcheck, &sel);
-                        i_after_new_widget(form, inspect, propedit, &sel);
-                        return TRUE;
-                    }
-                    else
-                    {
-                        return FALSE;
-                    }
-                }
-
-                case ekWIDGET_RADIO_BUTTON:
-                {
-                    FRadio *fradio = dialog_new_radio(window, font, &sel);
-                    if (fradio != NULL)
-                    {
-                        i_new_radio(fradio, &sel);
-                        i_after_new_widget(form, inspect, propedit, &sel);
-                        return TRUE;
-                    }
-                    else
-                    {
-                        return FALSE;
-                    }
-                }
-
-                case ekWIDGET_TOOL_BUTTON:
-                {
-                    FTool *ftool = dialog_new_tool(window, font, &sel, folder_path);
-                    if (ftool != NULL)
-                    {
-                        i_new_tool(ftool, &sel, folder_path, colors);
-                        i_after_new_widget(form, inspect, propedit, &sel);
-                        return TRUE;
-                    }
-                    else
-                    {
-                        return FALSE;
-                    }
-                }
-
-                case ekWIDGET_POPUP:
-                {
-                    FPopUp *fpopup = dialog_new_popup(window, font, &sel);
-                    if (fpopup != NULL)
-                    {
-                        i_new_popup(fpopup, &sel, folder_path, colors);
-                        i_after_new_widget(form, inspect, propedit, &sel);
-                        return TRUE;
-                    }
-                    else
-                    {
-                        return FALSE;
-                    }
-                }
-
-                case ekWIDGET_EDITBOX:
-                {
-                    FEdit *fedit = dialog_new_edit(window, font, &sel);
-                    if (fedit != NULL)
-                    {
-                        i_new_edit(fedit, &sel);
-                        i_after_new_widget(form, inspect, propedit, &sel);
-                        return TRUE;
-                    }
-                    else
-                    {
-                        return FALSE;
-                    }
-                }
-
-                case ekWIDGET_COMBOBOX:
-                {
-                    FCombo *fcombo = dialog_new_combo(window, font, &sel);
-                    if (fcombo != NULL)
-                    {
-                        i_new_combo(fcombo, &sel);
-                        i_after_new_widget(form, inspect, propedit, &sel);
-                        return TRUE;
-                    }
-                    else
-                    {
-                        return FALSE;
-                    }
-                }
-
-                case ekWIDGET_TABS:
-                {
-                    FTabs *ftabs = dialog_new_tabs(window, font, &sel);
-                    if (ftabs != NULL)
-                    {
-                        i_new_tabs(ftabs, &sel, folder_path, colors);
-                        i_after_new_widget(form, inspect, propedit, &sel);
-                        return TRUE;
-                    }
-                    else
-                    {
-                        return FALSE;
-                    }
-                }
-
-                case ekWIDGET_LISTBOX:
-                {
-                    FListBox *flistbox = dialog_new_listbox(window, font, &sel);
-                    if (flistbox != NULL)
-                    {
-                        i_new_listbox(flistbox, &sel, folder_path, colors);
-                        i_after_new_widget(form, inspect, propedit, &sel);
-                        return TRUE;
-                    }
-                    else
-                    {
-                        return FALSE;
-                    }
-                }
-
-                case ekWIDGET_HORZ_SLIDER:
-                {
-                    FSlider *fslider = dialog_new_slider(window, font, &sel);
-                    if (fslider != NULL)
-                    {
-                        i_new_slider(fslider, &sel);
-                        i_after_new_widget(form, inspect, propedit, &sel);
-                        return TRUE;
-                    }
-                    else
-                    {
-                        return FALSE;
-                    }
-                }
-
-                case ekWIDGET_VERT_SLIDER:
-                {
-                    FVSlider *fvslider = dialog_new_vslider(window, font, &sel);
-                    if (fvslider != NULL)
-                    {
-                        i_new_vslider(fvslider, &sel);
-                        i_after_new_widget(form, inspect, propedit, &sel);
-                        return TRUE;
-                    }
-                    else
-                    {
-                        return FALSE;
-                    }
-                }
-
-                case ekWIDGET_PROGRESS:
-                {
-                    FProgress *fprogress = dialog_new_progress(window, font, &sel);
-                    if (fprogress != NULL)
-                    {
-                        i_new_progress(fprogress, &sel);
-                        i_after_new_widget(form, inspect, propedit, &sel);
-                        return TRUE;
-                    }
-                    else
-                    {
-                        return FALSE;
-                    }
-                }
-
-                case ekWIDGET_CUSTOMVIEW:
-                {
-                    FView *fview = dialog_new_view(window, font, &sel);
-                    if (fview != NULL)
-                    {
-                        i_new_view(fview, &sel, colors);
-                        i_after_new_widget(form, inspect, propedit, &sel);
-                        return TRUE;
-                    }
-                    else
-                    {
-                        return FALSE;
-                    }
-                }
-
-                case ekWIDGET_SCROLLVIEW:
-                {
-                    FSView *fsview = dialog_new_sview(window, font, &sel);
-                    if (fsview != NULL)
-                    {
-                        i_new_sview(fsview, &sel, colors);
-                        i_after_new_widget(form, inspect, propedit, &sel);
-                        return TRUE;
-                    }
-                    else
-                    {
-                        return FALSE;
-                    }
-                }
-
-                case ekWIDGET_TEXTVIEW:
-                {
-                    FText *ftext = dialog_new_text(window, font, &sel);
-                    if (ftext != NULL)
-                    {
-                        i_new_text(ftext, &sel);
-                        i_after_new_widget(form, inspect, propedit, &sel);
-                        return TRUE;
-                    }
-                    else
-                    {
-                        return FALSE;
-                    }
-                }
-
-                case ekWIDGET_IMAGEVIEW:
-                {
-                    FImage *fimage = dialog_new_image(window, font, &sel, folder_path);
-                    if (fimage != NULL)
-                    {
-                        i_new_image(fimage, &sel, folder_path, colors);
-                        i_after_new_widget(form, inspect, propedit, &sel);
-                        return TRUE;
-                    }
-                    else
-                    {
-                        return FALSE;
-                    }
-                }
-
-                case ekWIDGET_TABLEVIEW:
-                {
-                    FTable *ftable = dialog_new_table(window, font, &sel);
-                    if (ftable != NULL)
-                    {
-                        i_new_table(ftable, &sel);
-                        i_after_new_widget(form, inspect, propedit, &sel);
-                        return TRUE;
-                    }
-                    else
-                    {
-                        return FALSE;
-                    }
-                }
-
-                case ekWIDGET_DATEVIEW:
-                {
-                    FDate *fdate = dialog_new_date(window, font, &sel);
-                    if (fdate != NULL)
-                    {
-                        i_new_date(fdate, &sel);
-                        i_after_new_widget(form, inspect, propedit, &sel);
-                        return TRUE;
-                    }
-                    else
-                    {
-                        return FALSE;
-                    }
-                }
-
-                case ekWIDGET_PANEL:
-                {
-                    FPanel *fpanel = dialog_new_panel(window, font, &sel);
-                    if (fpanel != NULL)
-                    {
-                        i_new_panel(fpanel, &sel);
-                        i_after_new_widget(form, inspect, propedit, &sel);
-                        return TRUE;
-                    }
-                    else
-                    {
-                        return FALSE;
-                    }
-                }
-
-                case ekWIDGET_HORZ_LINE:
-                {
-                    FHline *fhline = dialog_new_hline(window, font, &sel);
-                    if (fhline != NULL)
-                    {
-                        i_new_hline(fhline, &sel);
-                        i_after_new_widget(form, inspect, propedit, &sel);
-                        return TRUE;
-                    }
-                    else
-                    {
-                        return FALSE;
-                    }
-                }
-
-                case ekWIDGET_VERT_LINE:
-                {
-                    FVline *fvline = dialog_new_vline(window, font, &sel);
-                    if (fvline != NULL)
-                    {
-                        i_new_vline(fvline, &sel);
-                        i_after_new_widget(form, inspect, propedit, &sel);
-                        return TRUE;
-                    }
-                    else
-                    {
-                        return FALSE;
-                    }
-                }
-
-                case ekWIDGET_VERT_LAYOUT:
-                case ekWIDGET_HORZ_LAYOUT:
-                case ekWIDGET_GRID_LAYOUT:
-                {
-                    FLayout *fsublayout = NULL;
-                    if (widget == ekWIDGET_VERT_LAYOUT)
-                        fsublayout = dialog_vertical_layout(window, font, &sel);
-                    else if (widget == ekWIDGET_HORZ_LAYOUT)
-                        fsublayout = dialog_horizontal_layout(window, font, &sel);
-                    else
-                        fsublayout = dialog_grid_layout(window, font, &sel);
-
-                    if (fsublayout != NULL)
-                    {
-                        i_layout_obj_names(fsublayout);
-                        i_new_sublayout(fsublayout, &sel, folder_path, colors);
-                        i_after_new_widget(form, inspect, propedit, &sel);
-                        return TRUE;
-                    }
-                    else
-                    {
-                        return FALSE;
-                    }
-                }
-
-                default:
-                    break;
-                }
+                /* Dialog canceled: the cell keeps empty */
+                i_cell_autoname(form, flayout_cell(sel.flayout, sel.col, sel.row));
+                if (res == ekNEW_CANCEL)
+                    return FALSE;
             }
 
             /* No new component added, just select */
@@ -1564,6 +1689,7 @@ bool_t dform_OnSupr(DForm *form, Panel *inspect, Panel *propedit)
             {
                 Cell *cell = layout_cell(sel->glayout, sel->col, sel->row);
                 i_sel_remove_cell(sel);
+                i_cell_autoname(form, flayout_cell(sel->flayout, sel->col, sel->row));
                 cell_force_size(cell, i_EMPTY_CELL_WIDTH, i_EMPTY_CELL_HEIGHT);
                 i_sel_synchro_cell(sel);
                 dform_compose(form);
@@ -1790,6 +1916,7 @@ bool_t dform_OnPaste(DForm *form, const DClipBoard *clipboard, Panel *inspect, P
             }
 
             i_copy_cell_props(clipboard->fcell, &form->sel);
+            i_paste_cell_name(form, flayout_cell(form->sel.flayout, form->sel.col, form->sel.row));
             i_after_new_widget(form, inspect, propedit, &form->sel);
             return TRUE;
         }
@@ -1797,6 +1924,7 @@ bool_t dform_OnPaste(DForm *form, const DClipBoard *clipboard, Panel *inspect, P
         {
             FLayout *fsublayout = dbind_copy(clipboard->flayout, FLayout);
             i_new_sublayout(fsublayout, &form->sel, folder_path, colors);
+            i_paste_cell_name(form, flayout_cell(form->sel.flayout, form->sel.col, form->sel.row));
             i_after_new_widget(form, inspect, propedit, &form->sel);
             return TRUE;
         }
@@ -1885,7 +2013,7 @@ bool_t dform_OnRedo(DForm *form, Panel *inspect, Panel *propedit)
  * The original cell is replaced by 'top_layout' and receives a new auto-name.
  * For the user, the promoted cell remains the same cell.
  */
-static void i_promote_cell(FLayout *flayout, const uint32_t col, const uint32_t row, FLayout *top_layout, const uint32_t tcol, const uint32_t trow)
+static void i_promote_cell(const DForm *form, FLayout *flayout, const uint32_t col, const uint32_t row, FLayout *top_layout, const uint32_t tcol, const uint32_t trow)
 {
     FCell *cell = flayout_cell(flayout, col, row);
     FCell *tcell = flayout_cell(top_layout, tcol, trow);
@@ -1897,6 +2025,7 @@ static void i_promote_cell(FLayout *flayout, const uint32_t col, const uint32_t 
     *tcell = *cell;
     *cell = swap;
     flayout_add_layout(flayout, top_layout, col, row);
+    i_cell_autoname(form, cell);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -1911,7 +2040,7 @@ static bool_t i_promote(DForm *form, FLayout *top_layout, const uint32_t col, co
     /* We are promoting a cell (from Cell Properties) */
     if (sel->elem == ekLAYELEM_CELL)
     {
-        i_promote_cell(sel->flayout, sel->col, sel->row, top_layout, col, row);
+        i_promote_cell(form, sel->flayout, sel->col, sel->row, top_layout, col, row);
         is_cell = TRUE;
     }
     else
@@ -1924,13 +2053,14 @@ static bool_t i_promote(DForm *form, FLayout *top_layout, const uint32_t col, co
             cassert(sel->flayout == form->fform->layout);
             flayout_add_layout(top_layout, sel->flayout, col, row);
             form->fform->layout = top_layout;
+            i_cell_autoname(form, flayout_cell(top_layout, col, row));
         }
         /* We are promoting an inner layout: Same as promoting its parent layout-cell */
         else
         {
             cassert(flayout_ccell(psel->flayout, psel->col, psel->row)->type == ekCELL_TYPE_LAYOUT);
             cassert(flayout_ccell(psel->flayout, psel->col, psel->row)->widget.layout == sel->flayout);
-            i_promote_cell(psel->flayout, psel->col, psel->row, top_layout, col, row);
+            i_promote_cell(form, psel->flayout, psel->col, psel->row, top_layout, col, row);
         }
     }
 
