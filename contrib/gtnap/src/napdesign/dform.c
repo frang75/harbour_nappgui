@@ -472,11 +472,99 @@ const char_t *dform_get_description(const DForm *form)
 
 /*---------------------------------------------------------------------------*/
 
+static const DSelect *i_parent_sel(const ArrSt(DSelect) *path, const DSelect *sel)
+{
+    cassert_no_null(sel);
+    arrst_foreach_const(nsel, path, DSelect)
+        if (nsel->dlayout == sel->dlayout)
+        {
+            if (nsel_i > 0)
+                return nsel - 1;
+        }
+    arrst_end()
+    return NULL;
+}
+
+/*---------------------------------------------------------------------------*/
+
+/*
+ * Property editor shows a single node for each object:
+ * - Widget:      [Cell][Widget]               --> cellsel
+ * - Sublayout:   [Cell][Layout][Column][Row]  --> cellsel + laysel
+ * - Main layout: [Layout][Column][Row]        --> laysel
+ * 'cellsel' always points to the parent layout (ekLAYELEM_CELL).
+ * 'laysel' always points to the edited layout (ekLAYELEM_LAYOUT or margins).
+ */
+static void i_propedit_set(DForm *form, Panel *propedit, const DSelect *sel)
+{
+    cassert_no_null(form);
+    cassert_no_null(sel);
+    if (sel->flayout == NULL)
+    {
+        propedit_set(propedit, form, NULL, NULL);
+    }
+    else if (sel->elem == ekLAYELEM_CELL)
+    {
+        const FCell *fcell = flayout_ccell(sel->flayout, sel->col, sel->row);
+        cassert_no_null(fcell);
+        if (fcell->type == ekCELL_TYPE_LAYOUT)
+        {
+            DCell *dcell = dlayout_cell(sel->dlayout, sel->col, sel->row);
+            DSelect laysel;
+            bool_t found = FALSE;
+            cassert_no_null(dcell);
+            cassert_no_null(dcell->sublayout);
+
+            /* The sublayout is in the selection path */
+            arrst_foreach_const(nsel, form->sel_path, DSelect)
+                if (found == FALSE && nsel->dlayout == dcell->sublayout)
+                {
+                    laysel = *nsel;
+                    if (laysel.elem == ekLAYELEM_CELL)
+                        laysel.elem = ekLAYELEM_LAYOUT;
+                    found = TRUE;
+                }
+            arrst_end()
+
+            if (found == FALSE)
+            {
+                laysel.dlayout = dcell->sublayout;
+                laysel.flayout = fcell->widget.layout;
+                laysel.glayout = layout_get_layout(sel->glayout, sel->col, sel->row);
+                laysel.elem = ekLAYELEM_LAYOUT;
+                laysel.col = 0;
+                laysel.row = 0;
+            }
+
+            propedit_set(propedit, form, sel, &laysel);
+        }
+        else
+        {
+            propedit_set(propedit, form, sel, NULL);
+        }
+    }
+    else
+    {
+        /* Layout or margin selected: Main layout or sublayout node */
+        const DSelect *psel = NULL;
+        if (sel->flayout != form->fform->layout)
+        {
+            psel = i_parent_sel(form->sel_path, sel);
+            cassert_no_null(psel);
+            cassert(psel->elem == ekLAYELEM_CELL);
+        }
+
+        propedit_set(propedit, form, psel, sel);
+    }
+}
+
+/*---------------------------------------------------------------------------*/
+
 void dform_set(DForm *form, Panel *inspect, Panel *propedit)
 {
     cassert_no_null(form);
     inspect_set(inspect, form);
-    propedit_set(propedit, form, &form->sel);
+    i_propedit_set(form, propedit, &form->sel);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -698,7 +786,7 @@ static void i_after_new_widget(DForm *form, Panel *inspect, Panel *propedit, DSe
     i_cell_autoname(form, flayout_cell(sel->flayout, sel->col, sel->row));
     i_sel_synchro_cell(sel);
     dform_compose(form);
-    propedit_set(propedit, form, sel);
+    i_propedit_set(form, propedit, sel);
     inspect_set(inspect, form);
     form->sel = *sel;
     i_need_save(form, TRUE);
@@ -1456,7 +1544,7 @@ bool_t dform_OnClick(DForm *form, Window *window, Panel *inspect, Panel *propedi
             /* No new component added, just select */
             {
                 bool_t equ = i_sel_equ(&form->sel, &sel);
-                propedit_set(propedit, form, &sel);
+                i_propedit_set(form, propedit, &sel);
                 form->sel = sel;
                 return !equ;
             }
@@ -1481,21 +1569,6 @@ bool_t dform_OnExit(DForm *form)
     equ = i_sel_equ(&form->hover, &sel);
     form->hover = sel;
     return !equ;
-}
-
-/*---------------------------------------------------------------------------*/
-
-static const DSelect *i_parent_sel(const ArrSt(DSelect) *path, const DSelect *sel)
-{
-    cassert_no_null(sel);
-    arrst_foreach_const(nsel, path, DSelect)
-        if (nsel->dlayout == sel->dlayout)
-        {
-            if (nsel_i > 0)
-                return nsel - 1;
-        }
-    arrst_end()
-    return NULL;
 }
 
 /*---------------------------------------------------------------------------*/
@@ -1642,7 +1715,7 @@ bool_t dform_OnCursorNav(DForm *form, const vkey_t key, Panel *inspect, Panel *p
             DSelect sel;
             i_path_at_mouse(form->dlayout, form->fform->layout, form->glayout, dcell->rect.pos.x + 1, dcell->rect.pos.y + 1, form->sel_path, &sel);
             inspect_set(inspect, form);
-            propedit_set(propedit, form, &sel);
+            i_propedit_set(form, propedit, &sel);
             form->sel = sel;
             return TRUE;
         }
@@ -1695,7 +1768,7 @@ bool_t dform_OnSupr(DForm *form, Panel *inspect, Panel *propedit)
                 i_sel_synchro_cell(sel);
                 dform_compose(form);
                 dform_need_save(form);
-                propedit_set(propedit, form, sel);
+                i_propedit_set(form, propedit, sel);
                 inspect_set(inspect, form);
             }
 
@@ -1971,7 +2044,7 @@ static void i_apply_undo_frame(DForm *form, const uint32_t pos, Panel *inspect, 
 
         i_path_at_mouse(form->dlayout, form->fform->layout, form->glayout, cpos.x, cpos.y, form->sel_path, &sel);
         inspect_set(inspect, form);
-        propedit_set(propedit, form, &sel);
+        i_propedit_set(form, propedit, &sel);
         form->sel = sel;
     }
 }
@@ -2099,7 +2172,7 @@ static bool_t i_promote(DForm *form, FLayout *top_layout, const uint32_t col, co
            and the old dlayout has been destroyed */
         form->sel = nsel;
         inspect_set(inspect, form);
-        propedit_set(propedit, form, &nsel);
+        i_propedit_set(form, propedit, &nsel);
         i_need_save(form, TRUE);
         return TRUE;
     }
@@ -3091,14 +3164,14 @@ void dform_inspect_select(DForm *form, Panel *propedit, const uint32_t row)
             propsel.col = sel->col;
             propsel.row = sel->row;
             form->sel = propsel;
-            propedit_set(propedit, form, &propsel);
+            i_propedit_set(form, propedit, &propsel);
         }
         else
         {
             /* This layout is the final leaf in object inspector */
             cassert(sel->elem != ekLAYELEM_CELL);
             form->sel = *sel;
-            propedit_set(propedit, form, sel);
+            i_propedit_set(form, propedit, sel);
         }
     }
     /* Odd rows == cell */
@@ -3106,7 +3179,7 @@ void dform_inspect_select(DForm *form, Panel *propedit, const uint32_t row)
     {
         cassert(sel->elem == ekLAYELEM_CELL);
         form->sel = *sel;
-        propedit_set(propedit, form, sel);
+        i_propedit_set(form, propedit, sel);
     }
 }
 

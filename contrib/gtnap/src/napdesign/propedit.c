@@ -39,7 +39,10 @@ typedef struct _propdata_t PropData;
 
 struct _propdata_t
 {
-    DSelect sel;
+    DSelect cellsel;
+    DSelect laysel;
+    bool_t has_cell;
+    bool_t has_layout;
     Designer *app;
     DForm *form;
     Panel *cell_panel;
@@ -47,6 +50,7 @@ struct _propdata_t
     Layout *column_layout;
     Layout *row_layout;
     Layout *cell_layout;
+    Layout *cell_main_layout;
     Cell *tabstop_cell;
     Edit *cell_name_edit;
     Layout *label_layout;
@@ -137,11 +141,23 @@ static Layout *i_value_updown_layout(const char_t *tooltip)
 
 /*---------------------------------------------------------------------------*/
 
+/* Promote from Cell drawer, or from Layout drawer (only main layout) */
+static const DSelect *i_promote_sel(const PropData *data)
+{
+    cassert_no_null(data);
+    if (data->has_cell == TRUE)
+        return &data->cellsel;
+    cassert(data->has_layout == TRUE);
+    return &data->laysel;
+}
+
+/*---------------------------------------------------------------------------*/
+
 static void i_OnPromoteLeft(PropData *data, Event *e)
 {
     cassert_no_null(data);
     unref(e);
-    designer_promote_left(data->app, &data->sel);
+    designer_promote_left(data->app, i_promote_sel(data));
 }
 
 /*---------------------------------------------------------------------------*/
@@ -150,7 +166,7 @@ static void i_OnPromoteRight(PropData *data, Event *e)
 {
     cassert_no_null(data);
     unref(e);
-    designer_promote_right(data->app, &data->sel);
+    designer_promote_right(data->app, i_promote_sel(data));
 }
 
 /*---------------------------------------------------------------------------*/
@@ -159,7 +175,7 @@ static void i_OnPromoteTop(PropData *data, Event *e)
 {
     cassert_no_null(data);
     unref(e);
-    designer_promote_top(data->app, &data->sel);
+    designer_promote_top(data->app, i_promote_sel(data));
 }
 
 /*---------------------------------------------------------------------------*/
@@ -168,7 +184,7 @@ static void i_OnPromoteBottom(PropData *data, Event *e)
 {
     cassert_no_null(data);
     unref(e);
-    designer_promote_bottom(data->app, &data->sel);
+    designer_promote_bottom(data->app, i_promote_sel(data));
 }
 
 /*---------------------------------------------------------------------------*/
@@ -356,8 +372,9 @@ static void i_set_column_obj(PropData *data, const uint32_t col)
     FColumn *fcol = NULL;
     uint32_t ncols = 0;
     cassert_no_null(data);
-    fcol = flayout_column(data->sel.flayout, col);
-    ncols = flayout_ncols(data->sel.flayout);
+    cassert(data->has_layout == TRUE);
+    fcol = flayout_column(data->laysel.flayout, col);
+    ncols = flayout_ncols(data->laysel.flayout);
     layout_dbind_obj(data->column_layout, fcol, FColumn);
     cell_enabled(data->column_margin_cell, col < ncols - 1);
 }
@@ -369,8 +386,9 @@ static void i_set_row_obj(PropData *data, const uint32_t row)
     FRow *frow = NULL;
     uint32_t nrows = 0;
     cassert_no_null(data);
-    frow = flayout_row(data->sel.flayout, row);
-    nrows = flayout_nrows(data->sel.flayout);
+    cassert(data->has_layout == TRUE);
+    frow = flayout_row(data->laysel.flayout, row);
+    nrows = flayout_nrows(data->laysel.flayout);
     layout_dbind_obj(data->row_layout, frow, FRow);
     cell_enabled(data->row_margin_cell, row < nrows - 1);
 }
@@ -381,9 +399,10 @@ static void i_OnColumnSelect(PropData *data, Event *e)
 {
     const EvButton *p = event_params(e, EvButton);
     cassert_no_null(data);
+    cassert(data->has_layout == TRUE);
     i_set_column_obj(data, p->index);
-    data->sel.col = p->index;
-    dform_update_sel(data->form, &data->sel);
+    data->laysel.col = p->index;
+    dform_update_sel(data->form, &data->laysel);
     designer_canvas_update(data->app);
 }
 
@@ -393,9 +412,10 @@ static void i_OnRowSelect(PropData *data, Event *e)
 {
     const EvButton *p = event_params(e, EvButton);
     cassert_no_null(data);
+    cassert(data->has_layout == TRUE);
     i_set_row_obj(data, p->index);
-    data->sel.row = p->index;
-    dform_update_sel(data->form, &data->sel);
+    data->laysel.row = p->index;
+    dform_update_sel(data->form, &data->laysel);
     designer_canvas_update(data->app);
 }
 
@@ -406,7 +426,8 @@ static void i_column_selector(PropData *data)
     uint32_t i, ncols, col = 0;
     char_t text[64];
     cassert_no_null(data);
-    ncols = flayout_ncols(data->sel.flayout);
+    cassert(data->has_layout == TRUE);
+    ncols = flayout_ncols(data->laysel.flayout);
     popup_clear(data->column_popup);
 
     for (i = 0; i < ncols; ++i)
@@ -415,8 +436,8 @@ static void i_column_selector(PropData *data)
         popup_add_elem(data->column_popup, text, NULL);
     }
 
-    if (data->sel.elem == ekLAYELEM_MARGIN_COLUMN || data->sel.elem == ekLAYELEM_LAYOUT)
-        col = data->sel.col;
+    if (data->laysel.elem == ekLAYELEM_MARGIN_COLUMN || data->laysel.elem == ekLAYELEM_LAYOUT)
+        col = data->laysel.col;
 
     popup_selected(data->column_popup, col);
     i_set_column_obj(data, col);
@@ -429,7 +450,8 @@ static void i_row_selector(PropData *data)
     uint32_t i, nrows, row = 0;
     char_t text[64];
     cassert_no_null(data);
-    nrows = flayout_nrows(data->sel.flayout);
+    cassert(data->has_layout == TRUE);
+    nrows = flayout_nrows(data->laysel.flayout);
     popup_clear(data->row_popup);
 
     for (i = 0; i < nrows; ++i)
@@ -438,8 +460,8 @@ static void i_row_selector(PropData *data)
         popup_add_elem(data->row_popup, text, NULL);
     }
 
-    if (data->sel.elem == ekLAYELEM_MARGIN_ROW || data->sel.elem == ekLAYELEM_LAYOUT)
-        row = data->sel.row;
+    if (data->laysel.elem == ekLAYELEM_MARGIN_ROW || data->laysel.elem == ekLAYELEM_LAYOUT)
+        row = data->laysel.row;
 
     popup_selected(data->row_popup, row);
     i_set_row_obj(data, row);
@@ -470,12 +492,13 @@ static void i_update_layout_type(const FLayout *flayout, Label *layout_type_labe
 static void i_add_column(PropData *data, const uint32_t col_id)
 {
     cassert_no_null(data);
-    cassert_no_null(data->sel.dlayout);
-    dform_insert_col(data->form, &data->sel, col_id);
-    data->sel = dform_get_sel(data->form);
+    cassert(data->has_layout == TRUE);
+    cassert_no_null(data->laysel.dlayout);
+    dform_insert_col(data->form, &data->laysel, col_id);
+    data->laysel = dform_get_sel(data->form);
     i_column_selector(data);
     designer_canvas_update(data->app);
-    i_update_layout_type(data->sel.flayout, data->layout_type_label);
+    i_update_layout_type(data->laysel.flayout, data->layout_type_label);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -507,23 +530,24 @@ static void i_remove_column(PropData *data, const uint32_t col_id)
     Window *parent = NULL;
     const Font *font = NULL;
     cassert_no_null(data);
-    cassert_no_null(data->sel.dlayout);
+    cassert(data->has_layout == TRUE);
+    cassert_no_null(data->laysel.dlayout);
     parent = designer_main_window(data->app);
     font = designer_default_font(data->app);
-    if (dlayout_ncols(data->sel.dlayout) > 1)
+    if (dlayout_ncols(data->laysel.dlayout) > 1)
     {
-        if (dialog_remove_col(parent, font, dform_layout_name(data->form, data->sel.flayout), col_id) == TRUE)
+        if (dialog_remove_col(parent, font, dform_layout_name(data->form, data->laysel.flayout), col_id) == TRUE)
         {
-            dform_remove_col(data->form, &data->sel, col_id);
-            data->sel = dform_get_sel(data->form);
+            dform_remove_col(data->form, &data->laysel, col_id);
+            data->laysel = dform_get_sel(data->form);
             i_column_selector(data);
             designer_canvas_update(data->app);
-            i_update_layout_type(data->sel.flayout, data->layout_type_label);
+            i_update_layout_type(data->laysel.flayout, data->layout_type_label);
         }
     }
     else
     {
-        dialog_no_remove_col(parent, font, dform_layout_name(data->form, data->sel.flayout));
+        dialog_no_remove_col(parent, font, dform_layout_name(data->form, data->laysel.flayout));
     }
 }
 
@@ -600,12 +624,13 @@ static Layout *i_column_layout(PropData *data)
 static void i_add_row(PropData *data, const uint32_t row_id)
 {
     cassert_no_null(data);
-    cassert_no_null(data->sel.dlayout);
-    dform_insert_row(data->form, &data->sel, row_id);
-    data->sel = dform_get_sel(data->form);
+    cassert(data->has_layout == TRUE);
+    cassert_no_null(data->laysel.dlayout);
+    dform_insert_row(data->form, &data->laysel, row_id);
+    data->laysel = dform_get_sel(data->form);
     i_row_selector(data);
     designer_canvas_update(data->app);
-    i_update_layout_type(data->sel.flayout, data->layout_type_label);
+    i_update_layout_type(data->laysel.flayout, data->layout_type_label);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -637,23 +662,24 @@ static void i_remove_row(PropData *data, const uint32_t row_id)
     Window *parent = NULL;
     const Font *font = NULL;
     cassert_no_null(data);
-    cassert_no_null(data->sel.dlayout);
+    cassert(data->has_layout == TRUE);
+    cassert_no_null(data->laysel.dlayout);
     parent = designer_main_window(data->app);
     font = designer_default_font(data->app);
-    if (dlayout_nrows(data->sel.dlayout) > 1)
+    if (dlayout_nrows(data->laysel.dlayout) > 1)
     {
-        if (dialog_remove_row(parent, font, dform_layout_name(data->form, data->sel.flayout), row_id) == TRUE)
+        if (dialog_remove_row(parent, font, dform_layout_name(data->form, data->laysel.flayout), row_id) == TRUE)
         {
-            dform_remove_row(data->form, &data->sel, row_id);
-            data->sel = dform_get_sel(data->form);
+            dform_remove_row(data->form, &data->laysel, row_id);
+            data->laysel = dform_get_sel(data->form);
             i_row_selector(data);
             designer_canvas_update(data->app);
-            i_update_layout_type(data->sel.flayout, data->layout_type_label);
+            i_update_layout_type(data->laysel.flayout, data->layout_type_label);
         }
     }
     else
     {
-        dialog_no_remove_row(parent, font, dform_layout_name(data->form, data->sel.flayout));
+        dialog_no_remove_row(parent, font, dform_layout_name(data->form, data->laysel.flayout));
     }
 }
 
@@ -729,9 +755,10 @@ static Layout *i_row_layout(PropData *data)
 static void i_OnLayoutNotify(PropData *data, Event *e)
 {
     cassert_no_null(data);
+    cassert(data->has_layout == TRUE);
     cassert(event_type(e) == ekGUI_EVENT_OBJCHANGE);
-    cassert(evbind_object(e, FLayout) == data->sel.flayout);
-    dform_synchro_layout(data->form, &data->sel);
+    cassert(evbind_object(e, FLayout) == data->laysel.flayout);
+    dform_synchro_layout(data->form, &data->laysel);
     dform_compose(data->form);
     designer_canvas_update(data->app);
 }
@@ -741,19 +768,20 @@ static void i_OnLayoutNotify(PropData *data, Event *e)
 static void i_OnColumnNotify(PropData *data, Event *e)
 {
     cassert_no_null(data);
+    cassert(data->has_layout == TRUE);
     cassert(event_type(e) == ekGUI_EVENT_OBJCHANGE);
     if (evbind_modify(e, FColumn, real32_t, margin_right) == TRUE
         || evbind_modify(e, FColumn, real32_t, forced_width) == TRUE)
     {
         FColumn *fcol = evbind_object(e, FColumn);
         uint32_t col = popup_get_selected(data->column_popup);
-        dform_synchro_col(data->form, &data->sel, fcol, col);
+        dform_synchro_col(data->form, &data->laysel, fcol, col);
         dform_compose(data->form);
         designer_canvas_update(data->app);
     }
     else if (evbind_modify(e, FColumn, bool_t, expand) == TRUE)
     {
-        dform_synchro_cols_expand(data->form, &data->sel);
+        dform_synchro_cols_expand(data->form, &data->laysel);
         dform_compose(data->form);
         designer_canvas_update(data->app);
     }
@@ -764,6 +792,7 @@ static void i_OnColumnNotify(PropData *data, Event *e)
 static void i_OnRowNotify(PropData *data, Event *e)
 {
     cassert_no_null(data);
+    cassert(data->has_layout == TRUE);
     cassert(event_type(e) == ekGUI_EVENT_OBJCHANGE);
     if (evbind_modify(e, FRow, real32_t, margin_bottom) == TRUE
         || evbind_modify(e, FRow, real32_t, forced_height) == TRUE)
@@ -771,13 +800,13 @@ static void i_OnRowNotify(PropData *data, Event *e)
     {
         FRow *frow = evbind_object(e, FRow);
         uint32_t row = popup_get_selected(data->row_popup);
-        dform_synchro_row(data->form, &data->sel, frow, row);
+        dform_synchro_row(data->form, &data->laysel, frow, row);
         dform_compose(data->form);
         designer_canvas_update(data->app);
     }
     else if (evbind_modify(e, FRow, bool_t, expand) == TRUE)
     {
-        dform_synchro_rows_expand(data->form, &data->sel);
+        dform_synchro_rows_expand(data->form, &data->laysel);
         dform_compose(data->form);
         designer_canvas_update(data->app);
     }
@@ -827,13 +856,6 @@ static Layout *i_empty_cell_layout(void)
 
 /*---------------------------------------------------------------------------*/
 
-static Layout *i_layout_cell_layout(void)
-{
-    return layout_create(1, 1);
-}
-
-/*---------------------------------------------------------------------------*/
-
 static Layout *i_drawer_layout(Designer *app, Layout *content_layout, const drawer_t drawer)
 {
     Panel *panel = panel_create();
@@ -850,8 +872,9 @@ static Layout *i_drawer_layout(Designer *app, Layout *content_layout, const draw
 static void i_OnLabelNotify(PropData *data, Event *e)
 {
     cassert_no_null(data);
+    cassert(data->has_cell == TRUE);
     cassert_unref(event_type(e) == ekGUI_EVENT_OBJCHANGE, e);
-    dform_synchro_label(data->form, &data->sel);
+    dform_synchro_label(data->form, &data->cellsel);
     dform_compose(data->form);
     designer_canvas_update(data->app);
 }
@@ -981,8 +1004,9 @@ static Layout *i_label_layout(PropData *data)
 static void i_OnButtonNotify(PropData *data, Event *e)
 {
     cassert_no_null(data);
+    cassert(data->has_cell == TRUE);
     cassert_unref(event_type(e) == ekGUI_EVENT_OBJCHANGE, e);
-    dform_synchro_button(data->form, &data->sel);
+    dform_synchro_button(data->form, &data->cellsel);
     dform_compose(data->form);
     designer_canvas_update(data->app);
 }
@@ -1037,8 +1061,9 @@ static Layout *i_button_layout(PropData *data)
 static void i_OnCheckNotify(PropData *data, Event *e)
 {
     cassert_no_null(data);
+    cassert(data->has_cell == TRUE);
     cassert_unref(event_type(e) == ekGUI_EVENT_OBJCHANGE, e);
-    dform_synchro_check(data->form, &data->sel);
+    dform_synchro_check(data->form, &data->cellsel);
     dform_compose(data->form);
     designer_canvas_update(data->app);
 }
@@ -1068,8 +1093,9 @@ static Layout *i_check_layout(PropData *data)
 static void i_OnRadioNotify(PropData *data, Event *e)
 {
     cassert_no_null(data);
+    cassert(data->has_cell == TRUE);
     cassert_unref(event_type(e) == ekGUI_EVENT_OBJCHANGE, e);
-    dform_synchro_radio(data->form, &data->sel);
+    dform_synchro_radio(data->form, &data->cellsel);
     dform_compose(data->form);
     designer_canvas_update(data->app);
 }
@@ -1129,6 +1155,7 @@ static void i_OnLoadIcon(PropData *data, Event *e)
     const char_t *imgpath = NULL;
     Window *window = NULL;
     cassert_no_null(data);
+    cassert(data->has_cell == TRUE);
     unref(e);
     folder_path = designer_folder_path(data->app);
     imgpath = comwin_open_file(window, NULL, NULL, 0, folder_path, NULL);
@@ -1139,12 +1166,12 @@ static void i_OnLoadIcon(PropData *data, Event *e)
         if (image != NULL)
         {
             String *relpath = str_relpath(ekLINUX, folder_path, imgpath);
-            FCell *cell = dform_sel_fcell(&data->sel);
+            FCell *cell = dform_sel_fcell(&data->cellsel);
             const DColors *colors = designer_colors(data->app);
             cassert_no_null(cell);
             if (cell->type == ekCELL_TYPE_TOOL)
             {
-                Button *button = layout_get_button(data->sel.glayout, data->sel.col, data->sel.row);
+                Button *button = layout_get_button(data->cellsel.glayout, data->cellsel.col, data->cellsel.row);
                 button_image(button, image);
                 str_upd(&cell->widget.tool->path, tc(relpath));
                 layout_dbind_obj(data->tool_layout, cell->widget.tool, FTool);
@@ -1152,7 +1179,7 @@ static void i_OnLoadIcon(PropData *data, Event *e)
             }
             else if (cell->type == ekCELL_TYPE_IMAGE)
             {
-                ImageView *view = layout_get_imageview(data->sel.glayout, data->sel.col, data->sel.row);
+                ImageView *view = layout_get_imageview(data->cellsel.glayout, data->cellsel.col, data->cellsel.row);
                 imageview_image(view, image);
                 str_upd(&cell->widget.image->path, tc(relpath));
                 layout_dbind_obj(data->image_layout, cell->widget.image, FImage);
@@ -1163,7 +1190,7 @@ static void i_OnLoadIcon(PropData *data, Event *e)
                 cassert(FALSE);
             }
 
-            dlayout_set_image(data->sel.dlayout, image, data->sel.col, data->sel.row, colors);
+            dlayout_set_image(data->cellsel.dlayout, image, data->cellsel.col, data->cellsel.row, colors);
             dform_compose(data->form);
             designer_canvas_update(data->app);
             str_destroy(&relpath);
@@ -1209,8 +1236,9 @@ static Layout *i_icon_layout(PropData *data, Label **icon_label, ImageView **ico
 static void i_OnToolNotify(PropData *data, Event *e)
 {
     cassert_no_null(data);
+    cassert(data->has_cell == TRUE);
     cassert_unref(event_type(e) == ekGUI_EVENT_OBJCHANGE, e);
-    dform_synchro_tool(data->form, &data->sel);
+    dform_synchro_tool(data->form, &data->cellsel);
     dform_compose(data->form);
     designer_canvas_update(data->app);
 }
@@ -1303,9 +1331,10 @@ static void i_OnElementAdd(PropData *data, Event *e)
     String *caption = NULL;
     FElem *elem = NULL;
     cassert_no_null(data);
+    cassert(data->has_cell == TRUE);
     unref(e);
     window = designer_main_window(data->app);
-    cell = dform_sel_fcell(&data->sel);
+    cell = dform_sel_fcell(&data->cellsel);
     folder_path = designer_folder_path(data->app);
     font = designer_default_font(data->app);
     cassert_no_null(cell);
@@ -1345,8 +1374,8 @@ static void i_OnElementAdd(PropData *data, Event *e)
             nelem->text = str_copy(elem->text);
             nelem->iconpath = str_copy(elem->iconpath);
             i_update_elem_list(fpopup->elems, data->popup_list, folder_path);
-            dform_synchro_popup(data->form, &data->sel, folder_path);
-            dlayout_synchro_elems(data->sel.dlayout, data->sel.col, data->sel.row, fpopup->elems, folder_path, colors);
+            dform_synchro_popup(data->form, &data->cellsel, folder_path);
+            dlayout_synchro_elems(data->cellsel.dlayout, data->cellsel.col, data->cellsel.row, fpopup->elems, folder_path, colors);
         }
         else if (cell->type == ekCELL_TYPE_TABS)
         {
@@ -1355,8 +1384,8 @@ static void i_OnElementAdd(PropData *data, Event *e)
             nelem->text = str_copy(elem->text);
             nelem->iconpath = str_copy(elem->iconpath);
             i_update_elem_list(ftabs->elems, data->tabs_list, folder_path);
-            dform_synchro_tabs(data->form, &data->sel, folder_path);
-            dlayout_synchro_elems(data->sel.dlayout, data->sel.col, data->sel.row, ftabs->elems, folder_path, colors);
+            dform_synchro_tabs(data->form, &data->cellsel, folder_path);
+            dlayout_synchro_elems(data->cellsel.dlayout, data->cellsel.col, data->cellsel.row, ftabs->elems, folder_path, colors);
         }
         else if (cell->type == ekCELL_TYPE_LISTBOX)
         {
@@ -1365,8 +1394,8 @@ static void i_OnElementAdd(PropData *data, Event *e)
             nelem->text = str_copy(elem->text);
             nelem->iconpath = str_copy(elem->iconpath);
             i_update_elem_list(flistbox->elems, data->listbox_list, folder_path);
-            dform_synchro_listbox(data->form, &data->sel, folder_path);
-            dlayout_synchro_elems(data->sel.dlayout, data->sel.col, data->sel.row, flistbox->elems, folder_path, colors);
+            dform_synchro_listbox(data->form, &data->cellsel, folder_path);
+            dlayout_synchro_elems(data->cellsel.dlayout, data->cellsel.col, data->cellsel.row, flistbox->elems, folder_path, colors);
         }
         else
         {
@@ -1389,8 +1418,9 @@ static void i_OnElementRemove(PropData *data, Event *e)
     const char_t *folder_path = NULL;
     const DColors *colors = NULL;
     cassert_no_null(data);
+    cassert(data->has_cell == TRUE);
     unref(e);
-    cell = dform_sel_fcell(&data->sel);
+    cell = dform_sel_fcell(&data->cellsel);
     folder_path = designer_folder_path(data->app);
     colors = designer_colors(data->app);
     cassert_no_null(cell);
@@ -1401,8 +1431,8 @@ static void i_OnElementRemove(PropData *data, Event *e)
         uint32_t index = listbox_get_selected(data->popup_list);
         arrst_delete(fpopup->elems, index, i_remove_elem, FElem);
         i_update_elem_list(fpopup->elems, data->popup_list, folder_path);
-        dform_synchro_popup(data->form, &data->sel, folder_path);
-        dlayout_synchro_elems(data->sel.dlayout, data->sel.col, data->sel.row, fpopup->elems, folder_path, colors);
+        dform_synchro_popup(data->form, &data->cellsel, folder_path);
+        dlayout_synchro_elems(data->cellsel.dlayout, data->cellsel.col, data->cellsel.row, fpopup->elems, folder_path, colors);
     }
     else if (cell->type == ekCELL_TYPE_TABS)
     {
@@ -1410,8 +1440,8 @@ static void i_OnElementRemove(PropData *data, Event *e)
         uint32_t index = listbox_get_selected(data->tabs_list);
         arrst_delete(ftabs->elems, index, i_remove_elem, FElem);
         i_update_elem_list(ftabs->elems, data->tabs_list, folder_path);
-        dform_synchro_tabs(data->form, &data->sel, folder_path);
-        dlayout_synchro_elems(data->sel.dlayout, data->sel.col, data->sel.row, ftabs->elems, folder_path, colors);
+        dform_synchro_tabs(data->form, &data->cellsel, folder_path);
+        dlayout_synchro_elems(data->cellsel.dlayout, data->cellsel.col, data->cellsel.row, ftabs->elems, folder_path, colors);
     }
     else if (cell->type == ekCELL_TYPE_LISTBOX)
     {
@@ -1419,8 +1449,8 @@ static void i_OnElementRemove(PropData *data, Event *e)
         uint32_t index = listbox_get_selected(data->listbox_list);
         arrst_delete(flistbox->elems, index, i_remove_elem, FElem);
         i_update_elem_list(flistbox->elems, data->listbox_list, folder_path);
-        dform_synchro_listbox(data->form, &data->sel, folder_path);
-        dlayout_synchro_elems(data->sel.dlayout, data->sel.col, data->sel.row, flistbox->elems, folder_path, colors);
+        dform_synchro_listbox(data->form, &data->cellsel, folder_path);
+        dlayout_synchro_elems(data->cellsel.dlayout, data->cellsel.col, data->cellsel.row, flistbox->elems, folder_path, colors);
     }
     else
     {
@@ -1439,8 +1469,9 @@ static void i_OnElementClear(PropData *data, Event *e)
     const char_t *folder_path = NULL;
     const DColors *colors = NULL;
     cassert_no_null(data);
+    cassert(data->has_cell == TRUE);
     unref(e);
-    cell = dform_sel_fcell(&data->sel);
+    cell = dform_sel_fcell(&data->cellsel);
     folder_path = designer_folder_path(data->app);
     colors = designer_colors(data->app);
     cassert_no_null(cell);
@@ -1450,24 +1481,24 @@ static void i_OnElementClear(PropData *data, Event *e)
         FPopUp *fpopup = layout_dbind_get_obj(data->popup_layout, FPopUp);
         arrst_clear(fpopup->elems, i_remove_elem, FElem);
         i_update_elem_list(fpopup->elems, data->popup_list, folder_path);
-        dform_synchro_popup(data->form, &data->sel, folder_path);
-        dlayout_synchro_elems(data->sel.dlayout, data->sel.col, data->sel.row, fpopup->elems, folder_path, colors);
+        dform_synchro_popup(data->form, &data->cellsel, folder_path);
+        dlayout_synchro_elems(data->cellsel.dlayout, data->cellsel.col, data->cellsel.row, fpopup->elems, folder_path, colors);
     }
     else if (cell->type == ekCELL_TYPE_TABS)
     {
         FTabs *ftabs = layout_dbind_get_obj(data->tabs_layout, FTabs);
         arrst_clear(ftabs->elems, i_remove_elem, FElem);
         i_update_elem_list(ftabs->elems, data->tabs_list, folder_path);
-        dform_synchro_tabs(data->form, &data->sel, folder_path);
-        dlayout_synchro_elems(data->sel.dlayout, data->sel.col, data->sel.row, ftabs->elems, folder_path, colors);
+        dform_synchro_tabs(data->form, &data->cellsel, folder_path);
+        dlayout_synchro_elems(data->cellsel.dlayout, data->cellsel.col, data->cellsel.row, ftabs->elems, folder_path, colors);
     }
     else if (cell->type == ekCELL_TYPE_LISTBOX)
     {
         FListBox *flistbox = layout_dbind_get_obj(data->listbox_layout, FListBox);
         arrst_clear(flistbox->elems, i_remove_elem, FElem);
         i_update_elem_list(flistbox->elems, data->listbox_list, folder_path);
-        dform_synchro_listbox(data->form, &data->sel, folder_path);
-        dlayout_synchro_elems(data->sel.dlayout, data->sel.col, data->sel.row, flistbox->elems, folder_path, colors);
+        dform_synchro_listbox(data->form, &data->cellsel, folder_path);
+        dlayout_synchro_elems(data->cellsel.dlayout, data->cellsel.col, data->cellsel.row, flistbox->elems, folder_path, colors);
     }
     else
     {
@@ -1533,10 +1564,11 @@ static Layout *i_popup_layout(PropData *data)
 static void i_OnEditNotify(PropData *data, Event *e)
 {
     cassert_no_null(data);
+    cassert(data->has_cell == TRUE);
     cassert(event_type(e) == ekGUI_EVENT_OBJCHANGE);
     if (evbind_modify(e, FEdit, bool_t, passmode) == TRUE || evbind_modify(e, FEdit, bool_t, autosel) == TRUE || evbind_modify(e, FEdit, halign_t, text_align) == TRUE || evbind_modify(e, FEdit, real32_t, min_width) == TRUE)
     {
-        dform_synchro_edit(data->form, &data->sel);
+        dform_synchro_edit(data->form, &data->cellsel);
 
         if (evbind_modify(e, FEdit, real32_t, min_width) == TRUE)
         {
@@ -1591,8 +1623,9 @@ static Layout *i_edit_layout(PropData *data)
 static void i_OnComboNotify(PropData *data, Event *e)
 {
     cassert_no_null(data);
+    cassert(data->has_cell == TRUE);
     cassert_unref(event_type(e) == ekGUI_EVENT_OBJCHANGE, e);
-    dform_synchro_combo(data->form, &data->sel);
+    dform_synchro_combo(data->form, &data->cellsel);
     dform_compose(data->form);
     designer_canvas_update(data->app);
 }
@@ -1643,9 +1676,10 @@ static void i_OnTabCtrlNotify(PropData *data, Event *e)
 {
     const char_t *folder_path = NULL;
     cassert_no_null(data);
+    cassert(data->has_cell == TRUE);
     cassert_unref(event_type(e) == ekGUI_EVENT_OBJCHANGE, e);
     folder_path = designer_folder_path(data->app);
-    dform_synchro_tabs(data->form, &data->sel, folder_path);
+    dform_synchro_tabs(data->form, &data->cellsel, folder_path);
     dform_compose(data->form);
     designer_canvas_update(data->app);
 }
@@ -1681,9 +1715,10 @@ static void i_OnListBoxNotify(PropData *data, Event *e)
 {
     const char_t *folder_path = NULL;
     cassert_no_null(data);
+    cassert(data->has_cell == TRUE);
     cassert_unref(event_type(e) == ekGUI_EVENT_OBJCHANGE, e);
     folder_path = designer_folder_path(data->app);
-    dform_synchro_listbox(data->form, &data->sel, folder_path);
+    dform_synchro_listbox(data->form, &data->cellsel, folder_path);
     dform_compose(data->form);
     designer_canvas_update(data->app);
 }
@@ -1724,8 +1759,9 @@ static Layout *i_listbox_layout(PropData *data)
 static void i_OnSliderNotify(PropData *data, Event *e)
 {
     cassert_no_null(data);
+    cassert(data->has_cell == TRUE);
     cassert_unref(event_type(e) == ekGUI_EVENT_OBJCHANGE, e);
-    dform_synchro_slider(data->form, &data->sel);
+    dform_synchro_slider(data->form, &data->cellsel);
     dform_compose(data->form);
     designer_canvas_update(data->app);
 }
@@ -1754,8 +1790,9 @@ static Layout *i_slider_layout(PropData *data)
 static void i_OnVSliderNotify(PropData *data, Event *e)
 {
     cassert_no_null(data);
+    cassert(data->has_cell == TRUE);
     cassert_unref(event_type(e) == ekGUI_EVENT_OBJCHANGE, e);
-    dform_synchro_vslider(data->form, &data->sel);
+    dform_synchro_vslider(data->form, &data->cellsel);
     dform_compose(data->form);
     designer_canvas_update(data->app);
 }
@@ -1784,8 +1821,9 @@ static Layout *i_vslider_layout(PropData *data)
 static void i_OnProgressNotify(PropData *data, Event *e)
 {
     cassert_no_null(data);
+    cassert(data->has_cell == TRUE);
     cassert_unref(event_type(e) == ekGUI_EVENT_OBJCHANGE, e);
-    dform_synchro_progress(data->form, &data->sel);
+    dform_synchro_progress(data->form, &data->cellsel);
     dform_compose(data->form);
     designer_canvas_update(data->app);
 }
@@ -1814,8 +1852,9 @@ static Layout *i_progress_layout(PropData *data)
 static void i_OnViewNotify(PropData *data, Event *e)
 {
     cassert_no_null(data);
+    cassert(data->has_cell == TRUE);
     cassert_unref(event_type(e) == ekGUI_EVENT_OBJCHANGE, e);
-    dform_synchro_view(data->form, &data->sel);
+    dform_synchro_view(data->form, &data->cellsel);
     dform_compose(data->form);
     designer_canvas_update(data->app);
 }
@@ -1850,8 +1889,9 @@ static Layout *i_view_layout(PropData *data)
 static void i_OnSViewNotify(PropData *data, Event *e)
 {
     cassert_no_null(data);
+    cassert(data->has_cell == TRUE);
     cassert_unref(event_type(e) == ekGUI_EVENT_OBJCHANGE, e);
-    dform_synchro_sview(data->form, &data->sel);
+    dform_synchro_sview(data->form, &data->cellsel);
     dform_compose(data->form);
     designer_canvas_update(data->app);
 }
@@ -1886,8 +1926,9 @@ static Layout *i_sview_layout(PropData *data)
 static void i_OnTextNotify(PropData *data, Event *e)
 {
     cassert_no_null(data);
+    cassert(data->has_cell == TRUE);
     cassert_unref(event_type(e) == ekGUI_EVENT_OBJCHANGE, e);
-    dform_synchro_textview(data->form, &data->sel);
+    dform_synchro_textview(data->form, &data->cellsel);
     dform_compose(data->form);
     designer_canvas_update(data->app);
 }
@@ -1928,8 +1969,9 @@ static Layout *i_text_layout(PropData *data)
 static void i_OnImageNotify(PropData *data, Event *e)
 {
     cassert_no_null(data);
+    cassert(data->has_cell == TRUE);
     cassert_unref(event_type(e) == ekGUI_EVENT_OBJCHANGE, e);
-    dform_synchro_imageview(data->form, &data->sel);
+    dform_synchro_imageview(data->form, &data->cellsel);
     dform_compose(data->form);
     designer_canvas_update(data->app);
 }
@@ -1994,8 +2036,9 @@ static void i_init_column(const uint32_t id, FHeader *header)
 static void i_OnTableNotify(PropData *data, Event *e)
 {
     cassert_no_null(data);
+    cassert(data->has_cell == TRUE);
     cassert_unref(event_type(e) == ekGUI_EVENT_OBJCHANGE, e);
-    dform_synchro_table(data->form, &data->sel);
+    dform_synchro_table(data->form, &data->cellsel);
     dform_compose(data->form);
     designer_canvas_update(data->app);
 }
@@ -2008,6 +2051,7 @@ static void i_OnTableColumnAdd(PropData *data, Event *e)
     FTable *ftable = NULL;
     FHeader *fheader = NULL;
     cassert_no_null(data);
+    cassert(data->has_cell == TRUE);
     ftable = layout_dbind_get_obj(data->table_layout, FTable);
     id = arrst_size(ftable->headers, FHeader);
     fheader = arrst_new0(ftable->headers, FHeader);
@@ -2015,7 +2059,7 @@ static void i_OnTableColumnAdd(PropData *data, Event *e)
     listbox_add_elem(data->table_list, tc(fheader->title), NULL);
     listbox_select(data->table_list, id, TRUE);
     layout_dbind_obj(data->header_layout, fheader, FHeader);
-    dform_synchro_table(data->form, &data->sel);
+    dform_synchro_table(data->form, &data->cellsel);
     dform_compose(data->form);
     designer_canvas_update(data->app);
     unref(e);
@@ -2027,6 +2071,7 @@ static void i_OnTableColumnRemove(PropData *data, Event *e)
 {
     uint32_t id = 0;
     cassert_no_null(data);
+    cassert(data->has_cell == TRUE);
     unref(e);
     id = listbox_get_selected(data->table_list);
 
@@ -2050,7 +2095,7 @@ static void i_OnTableColumnRemove(PropData *data, Event *e)
         }
 
         layout_dbind_obj(data->header_layout, fheader, FHeader);
-        dform_synchro_table(data->form, &data->sel);
+        dform_synchro_table(data->form, &data->cellsel);
         dform_compose(data->form);
         designer_canvas_update(data->app);
     }
@@ -2062,12 +2107,13 @@ static void i_OnTableColumnClear(PropData *data, Event *e)
 {
     FTable *ftable = NULL;
     cassert_no_null(data);
+    cassert(data->has_cell == TRUE);
     unref(e);
     ftable = layout_dbind_get_obj(data->table_layout, FTable);
     listbox_clear(data->table_list);
     arrst_clear(ftable->headers, i_remove_header, FHeader);
     layout_dbind_obj(data->header_layout, NULL, FHeader);
-    dform_synchro_table(data->form, &data->sel);
+    dform_synchro_table(data->form, &data->cellsel);
     dform_compose(data->form);
     designer_canvas_update(data->app);
 }
@@ -2090,9 +2136,10 @@ static void i_OnTableColumnNotify(PropData *data, Event *e)
 {
     uint32_t id = UINT32_MAX;
     cassert_no_null(data);
+    cassert(data->has_cell == TRUE);
     cassert(event_type(e) == ekGUI_EVENT_OBJCHANGE);
     id = listbox_get_selected(data->table_list);
-    dform_synchro_table(data->form, &data->sel);
+    dform_synchro_table(data->form, &data->cellsel);
     designer_canvas_update(data->app);
 
     if (evbind_modify(e, FHeader, String *, title) == TRUE)
@@ -2252,8 +2299,9 @@ static Layout *i_table_layout(PropData *data)
 static void i_OnDateNotify(PropData *data, Event *e)
 {
     cassert_no_null(data);
+    cassert(data->has_cell == TRUE);
     cassert_unref(event_type(e) == ekGUI_EVENT_OBJCHANGE, e);
-    dform_synchro_date(data->form, &data->sel);
+    dform_synchro_date(data->form, &data->cellsel);
     dform_compose(data->form);
     designer_canvas_update(data->app);
 }
@@ -2292,8 +2340,9 @@ static Layout *i_date_layout(PropData *data)
 static void i_OnPanelNotify(PropData *data, Event *e)
 {
     cassert_no_null(data);
+    cassert(data->has_cell == TRUE);
     cassert_unref(event_type(e) == ekGUI_EVENT_OBJCHANGE, e);
-    dform_synchro_panel(data->form, &data->sel);
+    dform_synchro_panel(data->form, &data->cellsel);
     dform_compose(data->form);
     designer_canvas_update(data->app);
 }
@@ -2335,8 +2384,9 @@ static Layout *i_panel_layout(PropData *data)
 static void i_OnHLineNotify(PropData *data, Event *e)
 {
     cassert_no_null(data);
+    cassert(data->has_cell == TRUE);
     cassert_unref(event_type(e) == ekGUI_EVENT_OBJCHANGE, e);
-    dform_synchro_hline(data->form, &data->sel);
+    dform_synchro_hline(data->form, &data->cellsel);
     dform_compose(data->form);
     designer_canvas_update(data->app);
 }
@@ -2365,8 +2415,9 @@ static Layout *i_hline_layout(PropData *data)
 static void i_OnVLineNotify(PropData *data, Event *e)
 {
     cassert_no_null(data);
+    cassert(data->has_cell == TRUE);
     cassert_unref(event_type(e) == ekGUI_EVENT_OBJCHANGE, e);
-    dform_synchro_vline(data->form, &data->sel);
+    dform_synchro_vline(data->form, &data->cellsel);
     dform_compose(data->form);
     designer_canvas_update(data->app);
 }
@@ -2395,7 +2446,7 @@ static Layout *i_vline_layout(PropData *data)
 static Panel *i_cell_content_panel(PropData *data)
 {
     Layout *layout1 = i_empty_cell_layout();
-    Layout *layout2 = i_layout_cell_layout();
+    Layout *layout2 = i_layout_layout(data, 0);
     Layout *layout3 = i_label_layout(data);
     Layout *layout4 = i_button_layout(data);
     Layout *layout5 = i_check_layout(data);
@@ -2455,9 +2506,10 @@ static void i_OnCellNotify(PropData *data, Event *e)
 {
     FCell *fcell = NULL;
     cassert_no_null(data);
+    cassert(data->has_cell == TRUE);
     cassert(event_type(e) == ekGUI_EVENT_OBJCHANGE);
     fcell = evbind_object(e, FCell);
-    dform_synchro_cell(data->form, &data->sel, fcell, data->sel.col, data->sel.row);
+    dform_synchro_cell(data->form, &data->cellsel, fcell, data->cellsel.col, data->cellsel.row);
     dform_compose(data->form);
     designer_canvas_update(data->app);
 }
@@ -2488,7 +2540,8 @@ static void i_OnCellNameFilter(PropData *data, Event *e)
     const EvText *p = event_params(e, EvText);
     FCell *fcell = NULL;
     cassert_no_null(data);
-    fcell = dform_sel_fcell(&data->sel);
+    cassert(data->has_cell == TRUE);
+    fcell = dform_sel_fcell(&data->cellsel);
     dform_cell_name(data->form, fcell, p->text);
     i_update_cell_name(data, fcell);
     designer_inspect_update(data->app);
@@ -2501,7 +2554,8 @@ static void i_OnCellNameChange(PropData *data, Event *e)
     const EvText *p = event_params(e, EvText);
     FCell *fcell = NULL;
     cassert_no_null(data);
-    fcell = dform_sel_fcell(&data->sel);
+    cassert(data->has_cell == TRUE);
+    fcell = dform_sel_fcell(&data->cellsel);
     dform_cell_name(data->form, fcell, p->text);
 
     /* Empty text: Show the automatic name */
@@ -2624,6 +2678,7 @@ static Layout *i_cell_layout(PropData *data, const real32_t mright)
     layout_panel(layout, panel2, 0, 1);
     layout_margin4(layout, 0, mright, 0, 0);
     layout_vexpand(layout, 2);
+    data->cell_main_layout = layout;
     return layout;
 }
 
@@ -2650,11 +2705,9 @@ Panel *propedit_create(Designer *app)
     PropData *data = i_data(app);
     Panel *panel = panel_custom(FALSE, TRUE, FALSE);
     Layout *layout0 = i_no_sel_layout();
-    Layout *layout1 = i_layout_layout(data, 0);
-    Layout *layout2 = i_cell_layout(data, 0);
+    Layout *layout1 = i_cell_layout(data, 0);
     panel_layout(panel, layout0);
     panel_layout(panel, layout1);
-    panel_layout(panel, layout2);
     panel_data(panel, &data, i_destroy_data, PropData);
     panel_visible_layout(panel, 0);
     return panel;
@@ -2681,12 +2734,25 @@ static void i_update_header_list(ArrSt(FHeader) *headers, ListBox *list, Layout 
 
 /*---------------------------------------------------------------------------*/
 
-void propedit_set(Panel *panel, DForm *form, const DSelect *sel)
+void propedit_set(Panel *panel, DForm *form, const DSelect *cellsel, const DSelect *laysel)
 {
     PropData *data = panel_get_data(panel, PropData);
-    cassert_no_null(sel);
+    cassert_no_null(data);
     data->form = form;
-    data->sel = *sel;
+    data->has_cell = (bool_t)(cellsel != NULL);
+    data->has_layout = (bool_t)(laysel != NULL);
+
+    if (cellsel != NULL)
+    {
+        cassert(cellsel->elem == ekLAYELEM_CELL);
+        data->cellsel = *cellsel;
+    }
+
+    if (laysel != NULL)
+    {
+        cassert(laysel->elem != ekLAYELEM_CELL);
+        data->laysel = *laysel;
+    }
 
     /* Unbind all objects in edition */
     layout_dbind_obj(data->layout_layout, NULL, FLayout);
@@ -2715,173 +2781,190 @@ void propedit_set(Panel *panel, DForm *form, const DSelect *sel)
     layout_dbind_obj(data->vline_layout, NULL, FVline);
 
     /* i_no_sel_layout */
-    if (sel->flayout == NULL)
+    if (cellsel == NULL && laysel == NULL)
     {
         panel_visible_layout(panel, 0);
         designer_clipboard_controls(data->app, FALSE, FALSE);
     }
-    /* i_layout_layout */
-    else if (sel->elem != ekLAYELEM_CELL)
-    {
-        i_update_layout_type(sel->flayout, data->layout_type_label);
-        i_column_selector(data);
-        i_row_selector(data);
-        layout_dbind_obj(data->layout_layout, sel->flayout, FLayout);
-        panel_visible_layout(panel, 1);
-        designer_clipboard_controls(data->app, TRUE, FALSE);
-    }
-    /* i_cell_layout */
     else
     {
-        FCell *cell = dform_sel_fcell(sel);
-        const char_t *type = dform_cell_type(cell->type);
-        const char_t *folder_path = designer_folder_path(data->app);
-        char_t text[64];
-        bstd_sprintf(text, sizeof(text), "%s (%d,%d)", type, sel->col, sel->row);
-        label_text(data->cell_type_label, text);
-        panel_visible_layout(panel, 2);
-        layout_dbind_obj(data->cell_layout, cell, FCell);
-        edit_text(data->cell_name_edit, tc(cell->name));
-        i_update_cell_name(data, cell);
+        panel_visible_layout(panel, 1);
 
-        cell_enabled(data->tabstop_cell, flayout_allow_tabstop(cell->type));
-
-        if (cell->type == ekCELL_TYPE_EMPTY)
+        /* Layout, Column and Row drawers (main layout or sublayout) */
+        if (laysel != NULL)
         {
-            panel_visible_layout(data->cell_panel, 0);
+            i_update_layout_type(laysel->flayout, data->layout_type_label);
+            i_column_selector(data);
+            i_row_selector(data);
+            layout_dbind_obj(data->layout_layout, laysel->flayout, FLayout);
+            /* Promote from Layout drawer only in main layout. Sublayouts are promoted from Cell drawer */
+            layout_show_row(data->layout_layout, 9, (bool_t)(cellsel == NULL));
         }
-        else if (cell->type == ekCELL_TYPE_LAYOUT)
+
+        /* Cell drawer is hidden in main layout (it is not contained in any cell) */
+        layout_show_row(data->cell_main_layout, 0, (bool_t)(cellsel != NULL));
+
+        /* Main layout */
+        if (cellsel == NULL)
         {
             panel_visible_layout(data->cell_panel, 1);
-        }
-        else if (cell->type == ekCELL_TYPE_LABEL)
-        {
-            layout_dbind_obj(data->label_layout, cell->widget.label, FLabel);
-            panel_visible_layout(data->cell_panel, 2);
-        }
-        else if (cell->type == ekCELL_TYPE_BUTTON)
-        {
-            layout_dbind_obj(data->button_layout, cell->widget.button, FButton);
-            panel_visible_layout(data->cell_panel, 3);
-        }
-        else if (cell->type == ekCELL_TYPE_CHECK)
-        {
-            layout_dbind_obj(data->check_layout, cell->widget.check, FCheck);
-            panel_visible_layout(data->cell_panel, 4);
-        }
-        else if (cell->type == ekCELL_TYPE_RADIO)
-        {
-            layout_dbind_obj(data->radio_layout, cell->widget.radio, FRadio);
-            panel_visible_layout(data->cell_panel, 5);
-        }
-        else if (cell->type == ekCELL_TYPE_TOOL)
-        {
-            layout_dbind_obj(data->tool_layout, cell->widget.tool, FTool);
-            i_update_icon(data->view_tool_icon, data->label_tool_icon, data->button_tool_icon, folder_path, tc(cell->widget.tool->path));
-            panel_visible_layout(data->cell_panel, 6);
-        }
-        else if (cell->type == ekCELL_TYPE_POPUP)
-        {
-            layout_dbind_obj(data->popup_layout, cell->widget.popup, FPopUp);
-            i_update_elem_list(cell->widget.popup->elems, data->popup_list, folder_path);
-            panel_visible_layout(data->cell_panel, 7);
-        }
-        else if (cell->type == ekCELL_TYPE_EDIT)
-        {
-            layout_dbind_obj(data->edit_layout, cell->widget.edit, FEdit);
-            panel_visible_layout(data->cell_panel, 8);
-        }
-        else if (cell->type == ekCELL_TYPE_COMBO)
-        {
-            layout_dbind_obj(data->combo_layout, cell->widget.combo, FCombo);
-            panel_visible_layout(data->cell_panel, 9);
-        }
-        else if (cell->type == ekCELL_TYPE_TABS)
-        {
-            layout_dbind_obj(data->tabs_layout, cell->widget.tabs, FTabs);
-            i_update_elem_list(cell->widget.tabs->elems, data->tabs_list, folder_path);
-            panel_visible_layout(data->cell_panel, 10);
-        }
-        else if (cell->type == ekCELL_TYPE_LISTBOX)
-        {
-            layout_dbind_obj(data->listbox_layout, cell->widget.listbox, FListBox);
-            i_update_elem_list(cell->widget.listbox->elems, data->listbox_list, folder_path);
-            panel_visible_layout(data->cell_panel, 11);
-        }
-        else if (cell->type == ekCELL_TYPE_SLIDER)
-        {
-            layout_dbind_obj(data->slider_layout, cell->widget.slider, FSlider);
-            panel_visible_layout(data->cell_panel, 12);
-        }
-        else if (cell->type == ekCELL_TYPE_VSLIDER)
-        {
-            layout_dbind_obj(data->vslider_layout, cell->widget.vslider, FVSlider);
-            panel_visible_layout(data->cell_panel, 13);
-        }
-        else if (cell->type == ekCELL_TYPE_PROGRESS)
-        {
-            layout_dbind_obj(data->progress_layout, cell->widget.progress, FProgress);
-            panel_visible_layout(data->cell_panel, 14);
-        }
-        else if (cell->type == ekCELL_TYPE_VIEW)
-        {
-            layout_dbind_obj(data->view_layout, cell->widget.view, FView);
-            panel_visible_layout(data->cell_panel, 15);
-        }
-        else if (cell->type == ekCELL_TYPE_SCROLL_VIEW)
-        {
-            layout_dbind_obj(data->sview_layout, cell->widget.sview, FSView);
-            panel_visible_layout(data->cell_panel, 16);
-        }
-        else if (cell->type == ekCELL_TYPE_TEXT)
-        {
-            layout_dbind_obj(data->text_layout, cell->widget.text, FText);
-            panel_visible_layout(data->cell_panel, 17);
-        }
-        else if (cell->type == ekCELL_TYPE_IMAGE)
-        {
-            layout_dbind_obj(data->image_layout, cell->widget.image, FImage);
-            i_update_icon(data->view_image_icon, data->label_image_icon, data->button_image_icon, folder_path, tc(cell->widget.image->path));
-            panel_visible_layout(data->cell_panel, 18);
-        }
-        else if (cell->type == ekCELL_TYPE_TABLEVIEW)
-        {
-            layout_dbind_obj(data->table_layout, cell->widget.table, FTable);
-            i_update_header_list(cell->widget.table->headers, data->table_list, data->header_layout);
-            panel_visible_layout(data->cell_panel, 19);
-        }
-        else if (cell->type == ekCELL_TYPE_DATEVIEW)
-        {
-            layout_dbind_obj(data->date_layout, cell->widget.date, FDate);
-            panel_visible_layout(data->cell_panel, 20);
-        }
-        else if (cell->type == ekCELL_TYPE_PANEL)
-        {
-            layout_dbind_obj(data->panell_layout, cell->widget.panel, FPanel);
-            panel_visible_layout(data->cell_panel, 21);
-        }
-        else if (cell->type == ekCELL_TYPE_HLINE)
-        {
-            layout_dbind_obj(data->hline_layout, cell->widget.hline, FHline);
-            panel_visible_layout(data->cell_panel, 22);
-        }
-        else if (cell->type == ekCELL_TYPE_VLINE)
-        {
-            layout_dbind_obj(data->vline_layout, cell->widget.vline, FVline);
-            panel_visible_layout(data->cell_panel, 23);
-        }
-        else
-        {
-            cassert(FALSE);
-            panel_visible_layout(data->cell_panel, 0);
-        }
-
-        if (cell->type == ekCELL_TYPE_EMPTY)
-            designer_clipboard_controls(data->app, FALSE, TRUE);
-        else
             designer_clipboard_controls(data->app, TRUE, FALSE);
+            panel_update(data->cell_panel);
+        }
+        /* Widget or sublayout */
+        else
+        {
+            FCell *cell = dform_sel_fcell(cellsel);
+            const char_t *type = dform_cell_type(cell->type);
+            const char_t *folder_path = designer_folder_path(data->app);
+            char_t text[64];
+            bstd_sprintf(text, sizeof(text), "%s (%d,%d)", type, cellsel->col, cellsel->row);
+            label_text(data->cell_type_label, text);
+            layout_dbind_obj(data->cell_layout, cell, FCell);
+            edit_text(data->cell_name_edit, tc(cell->name));
+            i_update_cell_name(data, cell);
 
-        panel_update(data->cell_panel);
+            cell_enabled(data->tabstop_cell, flayout_allow_tabstop(cell->type));
+
+            if (cell->type == ekCELL_TYPE_EMPTY)
+            {
+                panel_visible_layout(data->cell_panel, 0);
+            }
+            else if (cell->type == ekCELL_TYPE_LAYOUT)
+            {
+                cassert(laysel != NULL);
+                cassert(laysel->flayout == cell->widget.layout);
+                panel_visible_layout(data->cell_panel, 1);
+            }
+            else if (cell->type == ekCELL_TYPE_LABEL)
+            {
+                layout_dbind_obj(data->label_layout, cell->widget.label, FLabel);
+                panel_visible_layout(data->cell_panel, 2);
+            }
+            else if (cell->type == ekCELL_TYPE_BUTTON)
+            {
+                layout_dbind_obj(data->button_layout, cell->widget.button, FButton);
+                panel_visible_layout(data->cell_panel, 3);
+            }
+            else if (cell->type == ekCELL_TYPE_CHECK)
+            {
+                layout_dbind_obj(data->check_layout, cell->widget.check, FCheck);
+                panel_visible_layout(data->cell_panel, 4);
+            }
+            else if (cell->type == ekCELL_TYPE_RADIO)
+            {
+                layout_dbind_obj(data->radio_layout, cell->widget.radio, FRadio);
+                panel_visible_layout(data->cell_panel, 5);
+            }
+            else if (cell->type == ekCELL_TYPE_TOOL)
+            {
+                layout_dbind_obj(data->tool_layout, cell->widget.tool, FTool);
+                i_update_icon(data->view_tool_icon, data->label_tool_icon, data->button_tool_icon, folder_path, tc(cell->widget.tool->path));
+                panel_visible_layout(data->cell_panel, 6);
+            }
+            else if (cell->type == ekCELL_TYPE_POPUP)
+            {
+                layout_dbind_obj(data->popup_layout, cell->widget.popup, FPopUp);
+                i_update_elem_list(cell->widget.popup->elems, data->popup_list, folder_path);
+                panel_visible_layout(data->cell_panel, 7);
+            }
+            else if (cell->type == ekCELL_TYPE_EDIT)
+            {
+                layout_dbind_obj(data->edit_layout, cell->widget.edit, FEdit);
+                panel_visible_layout(data->cell_panel, 8);
+            }
+            else if (cell->type == ekCELL_TYPE_COMBO)
+            {
+                layout_dbind_obj(data->combo_layout, cell->widget.combo, FCombo);
+                panel_visible_layout(data->cell_panel, 9);
+            }
+            else if (cell->type == ekCELL_TYPE_TABS)
+            {
+                layout_dbind_obj(data->tabs_layout, cell->widget.tabs, FTabs);
+                i_update_elem_list(cell->widget.tabs->elems, data->tabs_list, folder_path);
+                panel_visible_layout(data->cell_panel, 10);
+            }
+            else if (cell->type == ekCELL_TYPE_LISTBOX)
+            {
+                layout_dbind_obj(data->listbox_layout, cell->widget.listbox, FListBox);
+                i_update_elem_list(cell->widget.listbox->elems, data->listbox_list, folder_path);
+                panel_visible_layout(data->cell_panel, 11);
+            }
+            else if (cell->type == ekCELL_TYPE_SLIDER)
+            {
+                layout_dbind_obj(data->slider_layout, cell->widget.slider, FSlider);
+                panel_visible_layout(data->cell_panel, 12);
+            }
+            else if (cell->type == ekCELL_TYPE_VSLIDER)
+            {
+                layout_dbind_obj(data->vslider_layout, cell->widget.vslider, FVSlider);
+                panel_visible_layout(data->cell_panel, 13);
+            }
+            else if (cell->type == ekCELL_TYPE_PROGRESS)
+            {
+                layout_dbind_obj(data->progress_layout, cell->widget.progress, FProgress);
+                panel_visible_layout(data->cell_panel, 14);
+            }
+            else if (cell->type == ekCELL_TYPE_VIEW)
+            {
+                layout_dbind_obj(data->view_layout, cell->widget.view, FView);
+                panel_visible_layout(data->cell_panel, 15);
+            }
+            else if (cell->type == ekCELL_TYPE_SCROLL_VIEW)
+            {
+                layout_dbind_obj(data->sview_layout, cell->widget.sview, FSView);
+                panel_visible_layout(data->cell_panel, 16);
+            }
+            else if (cell->type == ekCELL_TYPE_TEXT)
+            {
+                layout_dbind_obj(data->text_layout, cell->widget.text, FText);
+                panel_visible_layout(data->cell_panel, 17);
+            }
+            else if (cell->type == ekCELL_TYPE_IMAGE)
+            {
+                layout_dbind_obj(data->image_layout, cell->widget.image, FImage);
+                i_update_icon(data->view_image_icon, data->label_image_icon, data->button_image_icon, folder_path, tc(cell->widget.image->path));
+                panel_visible_layout(data->cell_panel, 18);
+            }
+            else if (cell->type == ekCELL_TYPE_TABLEVIEW)
+            {
+                layout_dbind_obj(data->table_layout, cell->widget.table, FTable);
+                i_update_header_list(cell->widget.table->headers, data->table_list, data->header_layout);
+                panel_visible_layout(data->cell_panel, 19);
+            }
+            else if (cell->type == ekCELL_TYPE_DATEVIEW)
+            {
+                layout_dbind_obj(data->date_layout, cell->widget.date, FDate);
+                panel_visible_layout(data->cell_panel, 20);
+            }
+            else if (cell->type == ekCELL_TYPE_PANEL)
+            {
+                layout_dbind_obj(data->panell_layout, cell->widget.panel, FPanel);
+                panel_visible_layout(data->cell_panel, 21);
+            }
+            else if (cell->type == ekCELL_TYPE_HLINE)
+            {
+                layout_dbind_obj(data->hline_layout, cell->widget.hline, FHline);
+                panel_visible_layout(data->cell_panel, 22);
+            }
+            else if (cell->type == ekCELL_TYPE_VLINE)
+            {
+                layout_dbind_obj(data->vline_layout, cell->widget.vline, FVline);
+                panel_visible_layout(data->cell_panel, 23);
+            }
+            else
+            {
+                cassert(FALSE);
+                panel_visible_layout(data->cell_panel, 0);
+            }
+
+            if (cell->type == ekCELL_TYPE_EMPTY)
+                designer_clipboard_controls(data->app, FALSE, TRUE);
+            else
+                designer_clipboard_controls(data->app, TRUE, FALSE);
+
+            panel_update(data->cell_panel);
+        }
     }
 
     panel_update(panel);

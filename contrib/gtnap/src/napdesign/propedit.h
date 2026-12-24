@@ -4,4 +4,4 @@
 
 Panel *propedit_create(Designer *app);
 
-void propedit_set(Panel *panel, DForm *form, const DSelect *sel);
+void propedit_set(Panel *panel, DForm *form, const DSelect *cellsel, const DSelect *laysel);
