@@ -60,7 +60,7 @@
 
 /*---------------------------------------------------------------------------*/
 
-static uint16_t i_VERSION = 16;
+static uint16_t i_VERSION = 17;
 static void i_write_layout(Stream *stm, const FLayout *layout);
 
 /*---------------------------------------------------------------------------*/
@@ -619,7 +619,7 @@ static void i_read_cell(Stream *stm, FCell *cell, const uint16_t *vers)
     bmem_zero(cell, FCell);
     cell->name = str_read(stm);
 
-    if (*vers >= 16)
+    if (*vers >= 17)
         cell->user_name = stm_read_bool(stm);
     else
         cell->user_name = TRUE;
