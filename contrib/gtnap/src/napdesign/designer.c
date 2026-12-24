@@ -1184,7 +1184,7 @@ static Panel *i_inspector_box(Designer *app)
 static Panel *i_propedit_box(Designer *app)
 {
     Panel *panel1 = panel_create();
-    Panel *panel2 = propedit_create(app);
+    Panel *panel2 = propedit_create(app, app->inspect);
     Layout *layout = layout_create(1, 2);
     View *header = dgui_panel_header(gui_text(TEXT_BOX_PROPEDIT), app->default_font, listener(app, i_OnShowPropEdit, Designer));
     cassert_no_null(app);

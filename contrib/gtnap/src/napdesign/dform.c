@@ -1537,6 +1537,7 @@ bool_t dform_OnClick(DForm *form, Window *window, Panel *inspect, Panel *propedi
 
                 /* Dialog canceled: the cell keeps empty */
                 i_cell_autoname(form, flayout_cell(sel.flayout, sel.col, sel.row));
+                inspect_update(inspect);
                 if (res == ekNEW_CANCEL)
                     return FALSE;
             }
@@ -2245,7 +2246,28 @@ void dform_origin(DForm *form, const V2Df origin)
 
 /*---------------------------------------------------------------------------*/
 
-void dform_insert_col(DForm *form, const DSelect *sel, const uint32_t col_id)
+/* After adding/removing columns/rows: The selection path ends in the modified layout */
+static void i_sel_path_truncate(DForm *form)
+{
+    uint32_t i, n;
+    cassert_no_null(form);
+    n = arrst_size(form->sel_path, DSelect);
+    for (i = 0; i < n; ++i)
+    {
+        DSelect *nsel = arrst_get(form->sel_path, i, DSelect);
+        if (nsel->dlayout == form->sel.dlayout)
+        {
+            *nsel = form->sel;
+            while (arrst_size(form->sel_path, DSelect) > i + 1)
+                arrst_delete(form->sel_path, i + 1, NULL, DSelect);
+            return;
+        }
+    }
+}
+
+/*---------------------------------------------------------------------------*/
+
+void dform_insert_col(DForm *form, Panel *inspect, const DSelect *sel, const uint32_t col_id)
 {
     uint32_t i, n;
     cassert_no_null(form);
@@ -2268,11 +2290,13 @@ void dform_insert_col(DForm *form, const DSelect *sel, const uint32_t col_id)
     i_need_save(form, TRUE);
     form->sel = *sel;
     form->sel.col = col_id;
+    i_sel_path_truncate(form);
+    inspect_set(inspect, form);
 }
 
 /*---------------------------------------------------------------------------*/
 
-void dform_insert_row(DForm *form, const DSelect *sel, const uint32_t row_id)
+void dform_insert_row(DForm *form, Panel *inspect, const DSelect *sel, const uint32_t row_id)
 {
     uint32_t i, n;
     cassert_no_null(form);
@@ -2295,11 +2319,13 @@ void dform_insert_row(DForm *form, const DSelect *sel, const uint32_t row_id)
     i_need_save(form, TRUE);
     form->sel = *sel;
     form->sel.row = row_id;
+    i_sel_path_truncate(form);
+    inspect_set(inspect, form);
 }
 
 /*---------------------------------------------------------------------------*/
 
-void dform_remove_col(DForm *form, const DSelect *sel, const uint32_t col_id)
+void dform_remove_col(DForm *form, Panel *inspect, const DSelect *sel, const uint32_t col_id)
 {
     uint32_t n, col = col_id;
     cassert_no_null(form);
@@ -2319,11 +2345,13 @@ void dform_remove_col(DForm *form, const DSelect *sel, const uint32_t col_id)
     i_need_save(form, TRUE);
     form->sel = *sel;
     form->sel.col = col;
+    i_sel_path_truncate(form);
+    inspect_set(inspect, form);
 }
 
 /*---------------------------------------------------------------------------*/
 
-void dform_remove_row(DForm *form, const DSelect *sel, const uint32_t row_id)
+void dform_remove_row(DForm *form, Panel *inspect, const DSelect *sel, const uint32_t row_id)
 {
     uint32_t n, row = row_id;
     cassert_no_null(form);
@@ -2343,6 +2371,8 @@ void dform_remove_row(DForm *form, const DSelect *sel, const uint32_t row_id)
     i_need_save(form, TRUE);
     form->sel = *sel;
     form->sel.row = row;
+    i_sel_path_truncate(form);
+    inspect_set(inspect, form);
 }
 
 /*---------------------------------------------------------------------------*/

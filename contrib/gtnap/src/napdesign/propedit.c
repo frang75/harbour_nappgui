@@ -39,6 +39,7 @@ typedef struct _propdata_t PropData;
 
 struct _propdata_t
 {
+    Panel *inspect;
     DSelect cellsel;
     DSelect laysel;
     bool_t has_cell;
@@ -494,7 +495,7 @@ static void i_add_column(PropData *data, const uint32_t col_id)
     cassert_no_null(data);
     cassert(data->has_layout == TRUE);
     cassert_no_null(data->laysel.dlayout);
-    dform_insert_col(data->form, &data->laysel, col_id);
+    dform_insert_col(data->form, data->inspect, &data->laysel, col_id);
     data->laysel = dform_get_sel(data->form);
     i_column_selector(data);
     designer_canvas_update(data->app);
@@ -538,7 +539,7 @@ static void i_remove_column(PropData *data, const uint32_t col_id)
     {
         if (dialog_remove_col(parent, font, dform_layout_name(data->form, data->laysel.flayout), col_id) == TRUE)
         {
-            dform_remove_col(data->form, &data->laysel, col_id);
+            dform_remove_col(data->form, data->inspect, &data->laysel, col_id);
             data->laysel = dform_get_sel(data->form);
             i_column_selector(data);
             designer_canvas_update(data->app);
@@ -626,7 +627,7 @@ static void i_add_row(PropData *data, const uint32_t row_id)
     cassert_no_null(data);
     cassert(data->has_layout == TRUE);
     cassert_no_null(data->laysel.dlayout);
-    dform_insert_row(data->form, &data->laysel, row_id);
+    dform_insert_row(data->form, data->inspect, &data->laysel, row_id);
     data->laysel = dform_get_sel(data->form);
     i_row_selector(data);
     designer_canvas_update(data->app);
@@ -670,7 +671,7 @@ static void i_remove_row(PropData *data, const uint32_t row_id)
     {
         if (dialog_remove_row(parent, font, dform_layout_name(data->form, data->laysel.flayout), row_id) == TRUE)
         {
-            dform_remove_row(data->form, &data->laysel, row_id);
+            dform_remove_row(data->form, data->inspect, &data->laysel, row_id);
             data->laysel = dform_get_sel(data->form);
             i_row_selector(data);
             designer_canvas_update(data->app);
@@ -2682,10 +2683,11 @@ static Layout *i_cell_layout(PropData *data, const real32_t mright)
 
 /*---------------------------------------------------------------------------*/
 
-static PropData *i_data(Designer *app)
+static PropData *i_data(Designer *app, Panel *inspect)
 {
     PropData *data = heap_new0(PropData);
     data->app = app;
+    data->inspect = inspect;
     return data;
 }
 
@@ -2698,9 +2700,9 @@ static void i_destroy_data(PropData **data)
 
 /*---------------------------------------------------------------------------*/
 
-Panel *propedit_create(Designer *app)
+Panel *propedit_create(Designer *app, Panel *inspect)
 {
-    PropData *data = i_data(app);
+    PropData *data = i_data(app, inspect);
     Panel *panel = panel_custom(FALSE, TRUE, FALSE);
     Layout *layout0 = i_no_sel_layout();
     Layout *layout1 = i_cell_layout(data, 0);
