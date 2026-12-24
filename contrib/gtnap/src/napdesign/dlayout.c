@@ -2105,17 +2105,18 @@ static void i_draw_shading(const DSelect *sel, const DColors *colors, DCtx *ctx)
 
 static void i_draw_col_row(const DSelect *sel, const Font *font, const DColors *colors, DCtx *ctx)
 {
-    cassert_no_null(sel);
     cassert_no_null(colors);
-    if (sel->dlayout != NULL && sel->elem != ekLAYELEM_CELL)
+    if (sel != NULL && sel->dlayout != NULL)
     {
+        cassert(sel->elem == ekLAYELEM_CELL);
         char_t text[64];
         const real32_t offset = 10;
         cassert_no_null(sel->dlayout);
         draw_line_width(ctx, 2);
         draw_font(ctx, font);
 
-        if (sel->col != UINT32_MAX)
+        /* With a single column/row, the rectangle doesn't provide any information */
+        if (sel->col != UINT32_MAX && arrst_size(sel->dlayout->cols, DColumn) > 1)
         {
             const DColumn *col = arrst_get_const(sel->dlayout->cols, sel->col, DColumn);
             R2Df rect = col->rect;
@@ -2129,7 +2130,7 @@ static void i_draw_col_row(const DSelect *sel, const Font *font, const DColors *
             draw_text(ctx, text, rect.pos.x + rect.size.width / 2, rect.pos.y);
         }
 
-        if (sel->row != UINT32_MAX)
+        if (sel->row != UINT32_MAX && arrst_size(sel->dlayout->rows, DRow) > 1)
         {
             const DRow *row = arrst_get_const(sel->dlayout->rows, sel->row, DRow);
             R2Df rect = row->rect;
@@ -2174,7 +2175,7 @@ static void i_draw_cell_ids(const DSelect *sel, const Font *font, const DColors 
 
 /*---------------------------------------------------------------------------*/
 
-void dlayout_draw(const DLayout *dlayout, const FLayout *flayout, const Layout *glayout, const DSelect *hover, const DSelect *sel, const widget_t swidget, const Font *default_font, const Font *bold_font, const cmode_t cmode, const DColors *colors, const char_t *form_name, const bool_t focus, DCtx *ctx)
+void dlayout_draw(const DLayout *dlayout, const FLayout *flayout, const Layout *glayout, const DSelect *hover, const DSelect *sel, const DSelect *colrow, const widget_t swidget, const Font *default_font, const Font *bold_font, const cmode_t cmode, const DColors *colors, const char_t *form_name, const bool_t focus, DCtx *ctx)
 {
     cassert_no_null(colors);
     cassert_no_null(dlayout);
@@ -2194,7 +2195,7 @@ void dlayout_draw(const DLayout *dlayout, const FLayout *flayout, const Layout *
     case ekCMODE_SKELETON:
         i_draw_shading(sel, colors, ctx);
         i_draw_skeleton(dlayout, colors, ctx);
-        i_draw_col_row(sel, bold_font, colors, ctx);
+        i_draw_col_row(colrow, bold_font, colors, ctx);
         draw_fill_color(ctx, colors->main);
         i_draw_cell_ids(sel, default_font, colors, ctx);
 

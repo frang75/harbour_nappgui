@@ -2796,8 +2796,38 @@ FCell *dform_sel_fcell(const DSelect *sel)
 void dform_draw(const DForm *form, const widget_t swidget, const Font *default_font, const Font *bold_font, const cmode_t cmode, const DColors *colors, const char_t *form_name, const bool_t focus, DCtx *ctx)
 {
     cassert_no_null(form);
+    const DSelect *colrow = NULL;
     cassert_no_null(form->fform);
-    dlayout_draw(form->dlayout, form->fform->layout, form->glayout, &form->hover, &form->sel, swidget, default_font, bold_font, cmode, colors, form_name, focus, ctx);
+
+    /* Layout node selected (main or sublayout): Highlight the (col, row) of its child cell in the selection path */
+    if (form->sel.flayout != NULL)
+    {
+        const DLayout *dlayout = NULL;
+        if (form->sel.elem == ekLAYELEM_CELL)
+        {
+            const FCell *fcell = i_sel_fcell(&form->sel);
+            if (fcell->type == ekCELL_TYPE_LAYOUT)
+            {
+                const DCell *dcell = dlayout_cell(form->sel.dlayout, form->sel.col, form->sel.row);
+                cassert_no_null(dcell);
+                dlayout = dcell->sublayout;
+            }
+        }
+        else
+        {
+            dlayout = form->sel.dlayout;
+        }
+
+        if (dlayout != NULL)
+        {
+            arrst_foreach_const(nsel, form->sel_path, DSelect)
+                if (nsel->dlayout == dlayout && nsel->elem == ekLAYELEM_CELL)
+                    colrow = nsel;
+            arrst_end()
+        }
+    }
+
+    dlayout_draw(form->dlayout, form->fform->layout, form->glayout, &form->hover, &form->sel, colrow, swidget, default_font, bold_font, cmode, colors, form_name, focus, ctx);
 }
 
 /*---------------------------------------------------------------------------*/
