@@ -172,6 +172,7 @@ static void i_dbind(void)
     dbind(FHline, real32_t, length);
     dbind(FVline, real32_t, length);
     dbind(FCell, String *, name);
+    dbind(FCell, bool_t, user_name);
     dbind(FCell, bool_t, tabstop);
     dbind(FCell, bool_t, visible);
     dbind(FCell, celltype_t, type);
@@ -364,6 +365,7 @@ static void i_dbind(void)
     dbind_increment(FVline, real32_t, length, 1);
     dbind_precision(FVline, real32_t, length, 1);
     dbind_range(FVline, real32_t, length, 10, 1000);
+    dbind_default(FCell, bool_t, user_name, FALSE);
     dbind_default(FCell, bool_t, tabstop, TRUE);
     dbind_default(FCell, bool_t, visible, TRUE);
     dbind_default(FCell, celltype_t, type, ekCELL_TYPE_EMPTY);

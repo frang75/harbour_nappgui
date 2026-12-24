@@ -346,6 +346,7 @@ struct _fwidget_t
 struct _fcell_t
 {
     String *name;
+    bool_t user_name;
     bool_t tabstop;
     bool_t visible;
     celltype_t type;

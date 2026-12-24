@@ -245,6 +245,7 @@ FLayout *flayout_create(const uint32_t ncols, const uint32_t nrows)
         {
             FCell *cell = arrst_new0(layout->cells, FCell);
             cell->name = str_c("");
+            cell->user_name = FALSE;
             cell->tabstop = TRUE;
             cell->visible = TRUE;
             cell->type = ekCELL_TYPE_EMPTY;
@@ -617,6 +618,11 @@ static void i_read_cell(Stream *stm, FCell *cell, const uint16_t *vers)
     cassert_no_null(vers);
     bmem_zero(cell, FCell);
     cell->name = str_read(stm);
+
+    if (*vers >= 16)
+        cell->user_name = stm_read_bool(stm);
+    else
+        cell->user_name = TRUE;
 
     if (*vers >= 7)
         cell->tabstop = stm_read_bool(stm);
@@ -1076,6 +1082,7 @@ static void i_write_cell(Stream *stm, const FCell *cell)
 {
     cassert_no_null(cell);
     str_write(stm, cell->name);
+    stm_write_bool(stm, cell->user_name);
     stm_write_bool(stm, cell->tabstop);
     stm_write_bool(stm, cell->visible);
     stm_write_enum(stm, cell->type, celltype_t);
