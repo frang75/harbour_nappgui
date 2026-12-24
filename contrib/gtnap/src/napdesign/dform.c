@@ -90,7 +90,6 @@ struct _dform_t
     ArrSt(DSelect) *temp_path;
     ArrSt(DSelect) *sel_path;
     uint32_t undo_pos;
-    uint32_t cell_id;
     bool_t need_save;
 };
 
@@ -99,6 +98,7 @@ struct _dform_t
 DeclSt(UndoFrame);
 static real32_t i_EMPTY_CELL_WIDTH = 40;
 static real32_t i_EMPTY_CELL_HEIGHT = 20;
+static const char_t *i_EMPTY_NAME = "empty";
 
 /*---------------------------------------------------------------------------*/
 
@@ -109,26 +109,140 @@ static void i_remove_undo_frame(UndoFrame *frame)
 
 /*---------------------------------------------------------------------------*/
 
-static void i_cell_obj_name(DForm *form, FLayout *flayout, const uint32_t col, const uint32_t row)
+static const char_t *i_name_prefix(const celltype_t type)
 {
-    char_t name[64];
-    FCell *fcell = flayout_cell(flayout, col, row);
-    cassert_no_null(form);
-    bstd_sprintf(name, sizeof(name), "cell%d", form->cell_id);
-    str_upd(&fcell->name, name);
-    form->cell_id += 1;
+    switch (type)
+    {
+    case ekCELL_TYPE_LABEL:
+        return "label";
+    case ekCELL_TYPE_BUTTON:
+        return "button";
+    case ekCELL_TYPE_CHECK:
+        return "check";
+    case ekCELL_TYPE_RADIO:
+        return "radio";
+    case ekCELL_TYPE_TOOL:
+        return "tool";
+    case ekCELL_TYPE_POPUP:
+        return "popup";
+    case ekCELL_TYPE_EDIT:
+        return "edit";
+    case ekCELL_TYPE_COMBO:
+        return "combo";
+    case ekCELL_TYPE_TABS:
+        return "tabs";
+    case ekCELL_TYPE_LISTBOX:
+        return "list";
+    case ekCELL_TYPE_SLIDER:
+        return "slider";
+    case ekCELL_TYPE_VSLIDER:
+        return "vslider";
+    case ekCELL_TYPE_PROGRESS:
+        return "progress";
+    case ekCELL_TYPE_VIEW:
+        return "view";
+    case ekCELL_TYPE_SCROLL_VIEW:
+        return "sview";
+    case ekCELL_TYPE_TEXT:
+        return "text";
+    case ekCELL_TYPE_IMAGE:
+        return "image";
+    case ekCELL_TYPE_TABLEVIEW:
+        return "table";
+    case ekCELL_TYPE_DATEVIEW:
+        return "date";
+    case ekCELL_TYPE_PANEL:
+        return "panel";
+    case ekCELL_TYPE_HLINE:
+        return "hline";
+    case ekCELL_TYPE_VLINE:
+        return "vline";
+    case ekCELL_TYPE_LAYOUT:
+        return "layout";
+    case ekCELL_TYPE_EMPTY:
+        return i_EMPTY_NAME;
+    default:
+        cassert_default(type);
+    }
+
+    return i_EMPTY_NAME;
 }
 
 /*---------------------------------------------------------------------------*/
 
-static void i_layout_obj_names(DForm *form, FLayout *flayout)
+static bool_t i_name_exists(const FLayout *flayout, const char_t *name, const FCell *except)
+{
+    cassert_no_null(flayout);
+    arrst_foreach_const(fcell, flayout->cells, FCell)
+        if (fcell != except && str_equ(fcell->name, name) == TRUE)
+            return TRUE;
+
+        if (fcell->type == ekCELL_TYPE_LAYOUT)
+        {
+            if (i_name_exists(fcell->widget.layout, name, except) == TRUE)
+                return TRUE;
+        }
+    arrst_end()
+    return FALSE;
+}
+
+/*---------------------------------------------------------------------------*/
+
+/*
+ * Automatic cell naming (Designer policy, not nflib):
+ * - Empty cells: 'empty' (no suffix, can be repeated).
+ * - Cells with content: '<prefix><n>', 'n' the first free number for that prefix.
+ * - Cells renamed by the user (user_name == TRUE) never change.
+ */
+static void i_cell_autoname(const DForm *form, FCell *fcell)
+{
+    cassert_no_null(form);
+    cassert_no_null(form->fform);
+    cassert_no_null(fcell);
+    if (fcell->user_name == TRUE)
+        return;
+
+    if (fcell->type == ekCELL_TYPE_EMPTY)
+    {
+        str_upd(&fcell->name, i_EMPTY_NAME);
+    }
+    else
+    {
+        const char_t *prefix = i_name_prefix(fcell->type);
+        char_t name[64];
+        uint32_t n = 1;
+        for (;;)
+        {
+            bstd_sprintf(name, sizeof(name), "%s%d", prefix, n);
+            if (i_name_exists(form->fform->layout, name, fcell) == FALSE)
+                break;
+            n += 1;
+        }
+
+        str_upd(&fcell->name, name);
+    }
+}
+
+/*---------------------------------------------------------------------------*/
+
+static void i_cell_empty_name(FLayout *flayout, const uint32_t col, const uint32_t row)
+{
+    FCell *fcell = flayout_cell(flayout, col, row);
+    cassert_no_null(fcell);
+    str_upd(&fcell->name, i_EMPTY_NAME);
+    fcell->user_name = FALSE;
+}
+
+/*---------------------------------------------------------------------------*/
+
+/* All cells of a new layout are named 'empty' */
+static void i_layout_obj_names(FLayout *flayout)
 {
     uint32_t i, ncols = flayout_ncols(flayout);
     uint32_t j, nrows = flayout_nrows(flayout);
-    cassert_no_null(form);
     for (j = 0; j < nrows; ++j)
         for (i = 0; i < ncols; ++i)
-            i_cell_obj_name(form, flayout, i, j);
+            i_cell_empty_name(flayout, i, j);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -220,23 +334,9 @@ DForm *dform_empty(Designer *app)
     FForm *fform = fform_create();
     DForm *form = i_dform(app, &fform);
     cassert_no_null(form->fform);
-    i_layout_obj_names(form, form->fform->layout);
+    i_layout_obj_names(form->fform->layout);
     i_need_save(form, TRUE);
     return form;
-}
-
-/*---------------------------------------------------------------------------*/
-
-static uint32_t i_num_cells(const FLayout *flayout)
-{
-    uint32_t n = 0;
-    cassert_no_null(flayout);
-    n = arrst_size(flayout->cells, FCell);
-    arrst_foreach_const(fcell, flayout->cells, FCell)
-        if (fcell->type == ekCELL_TYPE_LAYOUT)
-            n += i_num_cells(fcell->widget.layout);
-    arrst_end()
-    return n;
 }
 
 /*---------------------------------------------------------------------------*/
@@ -249,7 +349,6 @@ DForm *dform_read(Stream *stm, Designer *app)
         DForm *form = i_dform(app, &fform);
         cassert_no_null(form);
         cassert_no_null(form->fform->layout);
-        form->cell_id = i_num_cells(form->fform->layout);
         i_undo_add_frame(form);
         return form;
     }
@@ -270,7 +369,6 @@ DForm *dform_copy(const DForm *form)
     fform = dbind_copy(form->fform, FForm);
     cform = i_dform(form->app, &fform);
     cassert_no_null(cform->fform->layout);
-    cform->cell_id = form->cell_id;
     cform->need_save = TRUE;
     i_undo_add_frame(cform);
     return cform;
@@ -561,6 +659,7 @@ static void i_after_new_widget(DForm *form, Panel *inspect, Panel *propedit, DSe
 {
     cassert_no_null(form);
     cassert_no_null(sel);
+    i_cell_autoname(form, flayout_cell(sel->flayout, sel->col, sel->row));
     i_sel_synchro_cell(sel);
     dform_compose(form);
     propedit_set(propedit, form, sel);
@@ -1212,7 +1311,7 @@ bool_t dform_OnClick(DForm *form, Window *window, Panel *inspect, Panel *propedi
 
                     if (fsublayout != NULL)
                     {
-                        i_layout_obj_names(form, fsublayout);
+                        i_layout_obj_names(fsublayout);
                         i_new_sublayout(fsublayout, &sel, folder_path, colors);
                         i_after_new_widget(form, inspect, propedit, &sel);
                         return TRUE;
@@ -1807,7 +1906,7 @@ static bool_t i_promote(DForm *form, FLayout *top_layout, const uint32_t col, co
     bool_t is_cell = FALSE;
     cassert_no_null(form);
     cassert_no_null(sel);
-    i_layout_obj_names(form, top_layout);
+    i_layout_obj_names(top_layout);
 
     /* We are promoting a cell (from Cell Properties) */
     if (sel->elem == ekLAYELEM_CELL)
@@ -1950,7 +2049,7 @@ void dform_insert_col(DForm *form, const DSelect *sel, const uint32_t col_id)
     {
         Cell *cell = layout_cell(sel->glayout, col_id, i);
         cell_force_size(cell, i_EMPTY_CELL_WIDTH, i_EMPTY_CELL_HEIGHT);
-        i_cell_obj_name(form, sel->flayout, col_id, i);
+        i_cell_empty_name(sel->flayout, col_id, i);
     }
 
     dform_compose(form);
@@ -1977,7 +2076,7 @@ void dform_insert_row(DForm *form, const DSelect *sel, const uint32_t row_id)
     {
         Cell *cell = layout_cell(sel->glayout, i, row_id);
         cell_force_size(cell, i_EMPTY_CELL_WIDTH, i_EMPTY_CELL_HEIGHT);
-        i_cell_obj_name(form, sel->flayout, i, row_id);
+        i_cell_empty_name(sel->flayout, i, row_id);
     }
 
     dform_compose(form);
