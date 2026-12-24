@@ -128,6 +128,12 @@ FCell *dform_sel_fcell(const DSelect *sel);
 
 void dform_draw(const DForm *form, const widget_t swidget, const Font *default_font, const Font *bold_font, const cmode_t cmode, const DColors *colors, const char_t *form_name, const bool_t focus, DCtx *ctx);
 
+void dform_cell_name(const DForm *form, FCell *fcell, const char_t *name);
+
+bool_t dform_cell_name_dup(const DForm *form, const FCell *fcell);
+
+color_t dform_dup_color(void);
+
 const char_t *dform_layout_name(const DForm *form, const FLayout *flayout);
 
 uint32_t dform_selpath_size(const DForm *form);
@@ -139,6 +145,8 @@ const Image *dform_cell_icon(const celltype_t type);
 const char_t *dform_selpath_caption(const DForm *form, const uint32_t col, const uint32_t row);
 
 const Image *dform_selpath_icon(const DForm *form, const uint32_t col, const uint32_t row);
+
+color_t dform_selpath_color(const DForm *form, const uint32_t col, const uint32_t row);
 
 void dform_inspect_select(DForm *form, Panel *propedit, const uint32_t row);
 

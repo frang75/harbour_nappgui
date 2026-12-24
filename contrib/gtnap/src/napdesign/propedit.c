@@ -22,6 +22,7 @@
 #include <gui/popup.h>
 #include <gui/view.h>
 #include <gui/updown.h>
+#include <draw2d/color.h>
 #include <draw2d/image.h>
 #include <geom2d/s2d.h>
 #include <core/arrst.h>
@@ -47,6 +48,7 @@ struct _propdata_t
     Layout *row_layout;
     Layout *cell_layout;
     Cell *tabstop_cell;
+    Edit *cell_name_edit;
     Layout *label_layout;
     Layout *button_layout;
     Layout *check_layout;
@@ -2451,20 +2453,64 @@ static Panel *i_cell_content_panel(PropData *data)
 
 static void i_OnCellNotify(PropData *data, Event *e)
 {
+    FCell *fcell = NULL;
     cassert_no_null(data);
     cassert(event_type(e) == ekGUI_EVENT_OBJCHANGE);
-    if (evbind_modify(e, FCell, String *, name) == TRUE)
+    fcell = evbind_object(e, FCell);
+    dform_synchro_cell(data->form, &data->sel, fcell, data->sel.col, data->sel.row);
+    dform_compose(data->form);
+    designer_canvas_update(data->app);
+}
+
+/*---------------------------------------------------------------------------*/
+
+/* Duplicated names are allowed, but marked in red */
+static void i_update_cell_name(PropData *data, const FCell *fcell)
+{
+    cassert_no_null(data);
+    if (dform_cell_name_dup(data->form, fcell) == TRUE)
     {
-        designer_inspect_update(data->app);
-        dform_set_need_save(data->form);
+        edit_color(data->cell_name_edit, dform_dup_color());
+        edit_tooltip(data->cell_name_edit, gui_text(TIP_CELL_DUPLICATED));
     }
     else
     {
-        FCell *fcell = evbind_object(e, FCell);
-        dform_synchro_cell(data->form, &data->sel, fcell, data->sel.col, data->sel.row);
-        dform_compose(data->form);
-        designer_canvas_update(data->app);
+        edit_color(data->cell_name_edit, kCOLOR_DEFAULT);
+        edit_tooltip(data->cell_name_edit, gui_text(TIP_CELL_NAME));
     }
+}
+
+/*---------------------------------------------------------------------------*/
+
+/* The cell name is updated while typing */
+static void i_OnCellNameFilter(PropData *data, Event *e)
+{
+    const EvText *p = event_params(e, EvText);
+    FCell *fcell = NULL;
+    cassert_no_null(data);
+    fcell = dform_sel_fcell(&data->sel);
+    dform_cell_name(data->form, fcell, p->text);
+    i_update_cell_name(data, fcell);
+    designer_inspect_update(data->app);
+}
+
+/*---------------------------------------------------------------------------*/
+
+static void i_OnCellNameChange(PropData *data, Event *e)
+{
+    const EvText *p = event_params(e, EvText);
+    FCell *fcell = NULL;
+    cassert_no_null(data);
+    fcell = dform_sel_fcell(&data->sel);
+    dform_cell_name(data->form, fcell, p->text);
+
+    /* Empty text: Show the automatic name */
+    if (str_empty_c(p->text) == TRUE)
+        edit_text(data->cell_name_edit, tc(fcell->name));
+
+    i_update_cell_name(data, fcell);
+    designer_inspect_update(data->app);
+    dform_set_need_save(data->form);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -2546,7 +2592,6 @@ static Panel *i_cell_props_panel(PropData *data)
     layout_hmargin(layout1, 0, i_LABEL_COLUMN_MARGIN);
     layout_hexpand(layout1, 1);
     data->cell_type_label = label10;
-    cell_dbind(layout_cell(layout1, 1, 1), FCell, String *, name);
     cell_dbind(layout_cell(layout1, 1, 2), FCell, halign_t, halign);
     cell_dbind(layout_cell(layout1, 1, 3), FCell, valign_t, valign);
     cell_dbind(layout_cell(layout7, 0, 0), FCell, bool_t, tabstop);
@@ -2559,6 +2604,9 @@ static Panel *i_cell_props_panel(PropData *data)
     panel_layout(panel, layout1);
     data->cell_layout = layout1;
     data->tabstop_cell = layout_cell(layout7, 0, 0);
+    data->cell_name_edit = edit;
+    edit_OnFilter(edit, listener(data, i_OnCellNameFilter, PropData));
+    edit_OnChange(edit, listener(data, i_OnCellNameChange, PropData));
     return panel;
 }
 
@@ -2693,6 +2741,8 @@ void propedit_set(Panel *panel, DForm *form, const DSelect *sel)
         label_text(data->cell_type_label, text);
         panel_visible_layout(panel, 2);
         layout_dbind_obj(data->cell_layout, cell, FCell);
+        edit_text(data->cell_name_edit, tc(cell->name));
+        i_update_cell_name(data, cell);
 
         cell_enabled(data->tabstop_cell, flayout_allow_tabstop(cell->type));
 

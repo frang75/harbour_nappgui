@@ -54,6 +54,7 @@
 #include <gui/progress.h>
 #include <gui/view.h>
 #include <gui/window.h>
+#include <draw2d/color.h>
 #include <draw2d/image.h>
 #include <geom2d/v2d.h>
 #include <geom2d/s2d.h>
@@ -2740,6 +2741,62 @@ static const FCell *i_parent_cell(const FLayout *flayout, const FLayout *sublayo
 
 /*---------------------------------------------------------------------------*/
 
+void dform_cell_name(const DForm *form, FCell *fcell, const char_t *name)
+{
+    cassert_no_null(fcell);
+    if (str_empty_c(name) == TRUE)
+    {
+        /* Empty name: Back to automatic naming */
+        fcell->user_name = FALSE;
+        i_cell_autoname(form, fcell);
+    }
+    else
+    {
+        fcell->user_name = TRUE;
+        str_upd(&fcell->name, name);
+    }
+}
+
+/*---------------------------------------------------------------------------*/
+
+/* Empty cells are skipped at runtime, so they never clash */
+static bool_t i_name_dup(const FLayout *flayout, const char_t *name, const FCell *except)
+{
+    cassert_no_null(flayout);
+    arrst_foreach_const(fcell, flayout->cells, FCell)
+        if (fcell != except && fcell->type != ekCELL_TYPE_EMPTY && str_equ(fcell->name, name) == TRUE)
+            return TRUE;
+
+        if (fcell->type == ekCELL_TYPE_LAYOUT)
+        {
+            if (i_name_dup(fcell->widget.layout, name, except) == TRUE)
+                return TRUE;
+        }
+    arrst_end()
+    return FALSE;
+}
+
+/*---------------------------------------------------------------------------*/
+
+bool_t dform_cell_name_dup(const DForm *form, const FCell *fcell)
+{
+    cassert_no_null(form);
+    cassert_no_null(form->fform);
+    cassert_no_null(fcell);
+    if (fcell->type == ekCELL_TYPE_EMPTY)
+        return FALSE;
+    return i_name_dup(form->fform->layout, tc(fcell->name), fcell);
+}
+
+/*---------------------------------------------------------------------------*/
+
+color_t dform_dup_color(void)
+{
+    return gui_alt_color(color_rgb(200, 0, 0), color_rgb(255, 100, 100));
+}
+
+/*---------------------------------------------------------------------------*/
+
 const char_t *dform_layout_name(const DForm *form, const FLayout *flayout)
 {
     cassert_no_null(form);
@@ -2943,6 +3000,26 @@ const char_t *dform_selpath_caption(const DForm *form, const uint32_t col, const
             return dform_cell_type(cell->type);
         }
     }
+}
+
+/*---------------------------------------------------------------------------*/
+
+color_t dform_selpath_color(const DForm *form, const uint32_t col, const uint32_t row)
+{
+    const DSelect *sel = NULL;
+    cassert_no_null(form);
+    sel = arrst_get_const(form->sel_path, row / 2, DSelect);
+    cassert_no_null(sel);
+
+    /* Odd rows == cell */
+    if (col == 0 && row % 2 == 1)
+    {
+        const FCell *cell = i_sel_fcell(sel);
+        if (dform_cell_name_dup(form, cell) == TRUE)
+            return dform_dup_color();
+    }
+
+    return kCOLOR_DEFAULT;
 }
 
 /*---------------------------------------------------------------------------*/

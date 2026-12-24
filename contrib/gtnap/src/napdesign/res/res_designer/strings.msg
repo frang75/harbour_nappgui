@@ -234,7 +234,8 @@ TEXT_UNDO_STACK     Undo stack
 TEXT_PROMOTE        Promote
 TEXT_RUNTIME_PANEL  Runtime panel
 
-TIP_CELL_NAME       Cell name. It will be useful to locate the cell at runtime.
+TIP_CELL_NAME       Cell name. Used to locate the cell at runtime. Leave it empty for an automatic name.
+TIP_CELL_DUPLICATED Duplicated name
 TIP_CELL_TABSTOP    If uncheck, this cell cannot be selected using the [TAB] key.
 TIP_CELL_VISIBLE    If uncheck, the cell content will be hidden in the final form, keeping its space.
 TIP_TOP_PADDING     Padding at top of cell (in px).
