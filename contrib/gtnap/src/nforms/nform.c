@@ -739,7 +739,7 @@ bool_t nform_change_embedded_panel(const NForm *form, const NForm *panel_form, c
         uint32_t col = UINT32_MAX;
         uint32_t row = UINT32_MAX;
         layout = flayout_search_cell_location(form->fform->layout, form->glayout, cell_name, &col, &row);
-        if (layout != NULL)
+        if (layout != NULL && cell_control(layout_cell(layout, col, row)) != NULL)
         {
             layout_panel_replace(layout, panel, col, row);
             return TRUE;

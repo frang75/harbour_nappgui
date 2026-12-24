@@ -2105,7 +2105,7 @@ Layout *flayout_to_gui(const FLayout *layout, const char_t *resource_path, const
 
 /*---------------------------------------------------------------------------*/
 
-static GuiControl *i_search_gui_control(const FLayout *layout, Layout *gui_layout, const char_t *cell_name, Layout **loc_layout, uint32_t *loc_col, uint32_t *loc_row)
+static const FCell *i_search_cell(const FLayout *layout, Layout *gui_layout, const char_t *cell_name, Layout **loc_layout, uint32_t *loc_col, uint32_t *loc_row)
 {
     const FCell *cells = NULL;
     uint32_t i, j, ncols = 0, nrows = 0;
@@ -2118,55 +2118,21 @@ static GuiControl *i_search_gui_control(const FLayout *layout, Layout *gui_layou
     {
         for (i = 0; i < ncols; ++i)
         {
-            if (str_equ(cells->name, cell_name) == TRUE)
+            if (cells->type != ekCELL_TYPE_EMPTY && str_equ(cells->name, cell_name) == TRUE)
             {
-                switch (cells->type)
-                {
-                case ekCELL_TYPE_LABEL:
-                case ekCELL_TYPE_BUTTON:
-                case ekCELL_TYPE_CHECK:
-                case ekCELL_TYPE_RADIO:
-                case ekCELL_TYPE_TOOL:
-                case ekCELL_TYPE_POPUP:
-                case ekCELL_TYPE_EDIT:
-                case ekCELL_TYPE_COMBO:
-                case ekCELL_TYPE_TABS:
-                case ekCELL_TYPE_LISTBOX:
-                case ekCELL_TYPE_SLIDER:
-                case ekCELL_TYPE_VSLIDER:
-                case ekCELL_TYPE_PROGRESS:
-                case ekCELL_TYPE_VIEW:
-                case ekCELL_TYPE_SCROLL_VIEW:
-                case ekCELL_TYPE_TEXT:
-                case ekCELL_TYPE_IMAGE:
-                case ekCELL_TYPE_TABLEVIEW:
-                case ekCELL_TYPE_DATEVIEW:
-                case ekCELL_TYPE_PANEL:
-                case ekCELL_TYPE_HLINE:
-                case ekCELL_TYPE_VLINE:
-                {
-                    Cell *gcell = layout_cell(gui_layout, i, j);
-                    ptr_assign(loc_layout, gui_layout);
-                    ptr_assign(loc_col, i);
-                    ptr_assign(loc_row, j);
-                    return cell_control(gcell);
-                }
-
-                case ekCELL_TYPE_EMPTY:
-                case ekCELL_TYPE_LAYOUT:
-                    break;
-                default:
-                    cassert_default(cells->type);
-                }
+                *loc_layout = gui_layout;
+                *loc_col = i;
+                *loc_row = j;
+                return cells;
             }
 
             if (cells->type == ekCELL_TYPE_LAYOUT)
             {
                 Cell *gcell = layout_cell(gui_layout, i, j);
                 Layout *gsub_layout = cell_layout(gcell);
-                GuiControl *control = i_search_gui_control(cells->widget.layout, gsub_layout, cell_name, loc_layout, loc_col, loc_row);
-                if (control != NULL)
-                    return control;
+                const FCell *cell = i_search_cell(cells->widget.layout, gsub_layout, cell_name, loc_layout, loc_col, loc_row);
+                if (cell != NULL)
+                    return cell;
             }
 
             cells += 1;
@@ -2180,19 +2146,25 @@ static GuiControl *i_search_gui_control(const FLayout *layout, Layout *gui_layou
 
 GuiControl *flayout_search_gui_control(const FLayout *layout, Layout *gui_layout, const char_t *cell_name)
 {
-    return i_search_gui_control(layout, gui_layout, cell_name, NULL, NULL, NULL);
+    Layout *loc_layout = NULL;
+    uint32_t loc_col = UINT32_MAX;
+    uint32_t loc_row = UINT32_MAX;
+    const FCell *cell = i_search_cell(layout, gui_layout, cell_name, &loc_layout, &loc_col, &loc_row);
+    /* Sublayout cells have no control */
+    if (cell != NULL && cell->type != ekCELL_TYPE_LAYOUT)
+        return cell_control(layout_cell(loc_layout, loc_col, loc_row));
+    return NULL;
 }
 
 /*---------------------------------------------------------------------------*/
 
 Layout *flayout_search_cell_location(const FLayout *layout, Layout *gui_layout, const char_t *cell_name, uint32_t *col, uint32_t *row)
 {
-    GuiControl *control = NULL;
     Layout *loc_layout = NULL;
     uint32_t loc_col = UINT32_MAX;
     uint32_t loc_row = UINT32_MAX;
-    control = i_search_gui_control(layout, gui_layout, cell_name, &loc_layout, &loc_col, &loc_row);
-    if (control != NULL)
+    const FCell *cell = i_search_cell(layout, gui_layout, cell_name, &loc_layout, &loc_col, &loc_row);
+    if (cell != NULL)
     {
         ptr_assign(col, loc_col);
         ptr_assign(row, loc_row);
