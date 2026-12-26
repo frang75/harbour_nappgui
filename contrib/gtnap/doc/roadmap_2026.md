@@ -58,7 +58,7 @@ The main goal this year is to consolidate the use of GTNAP/Forms in the Aspec pr
 - Sprint 21: --> Possible maintenance tasks for current projects. HBOFFICE Vendorization **Done Sprint 110 31/07/26**
 - Sprint 22: Aspec-clone app: Keyboard navigation within the form. Hotkeys. **Done Sprint 117 15/11/26**
 - Sprint 23: Aspec-clone app: ~~Messagebox, secondary windows.~~ DateView widget (NAppGUI and Designer) **Done Sprint 118 30/11/26**
-- Sprint 24: Aspec-clone app: Reuse parts in designer.
+- Sprint 24: Aspec-clone app: Reuse parts in designer. Roadmap 2027 planning. **Done Sprint 120 31/12/26**
 
 ## Non planned sprints
 
