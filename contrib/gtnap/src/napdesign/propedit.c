@@ -31,10 +31,12 @@
 #include <core/event.h>
 #include <core/heap.h>
 #include <core/strings.h>
+#include <sewer/bmem.h>
 #include <sewer/bstd.h>
 #include <sewer/blib.h>
 #include <sewer/cassert.h>
 #include <sewer/ptr.h>
+#include <sewer/unicode.h>
 
 typedef struct _propdata_t PropData;
 DeclPt(Cell);
@@ -2589,11 +2591,15 @@ static void i_OnCellNotify(PropData *data, Event *e)
 /* Duplicated names are allowed, but marked in red */
 static void i_update_cell_name(PropData *data, const FCell *fcell)
 {
+    String *path = NULL;
     cassert_no_null(data);
-    if (data->locked == FALSE && dform_cell_name_dup(data->form, fcell) == TRUE)
+    if (data->locked == FALSE && dform_cell_name_dup(data->form, fcell, &path) == TRUE)
     {
+        String *text = str_printf(gui_text(TIP_CELL_DUPLICATED), tc(path));
         edit_color(data->cell_name_edit, dform_dup_color());
-        edit_tooltip(data->cell_name_edit, gui_text(TIP_CELL_DUPLICATED));
+        edit_tooltip(data->cell_name_edit, tc(text));
+        str_destroy(&text);
+        str_destroy(&path);
     }
     else
     {
@@ -2604,15 +2610,54 @@ static void i_update_cell_name(PropData *data, const FCell *fcell)
 
 /*---------------------------------------------------------------------------*/
 
+/* The '.' is the level separator in qualified names. Not allowed in cell names */
+static void i_remove_dots(const EvText *p, EvTextFilter *res)
+{
+    const char_t *text = NULL;
+    uint32_t i = 0, n = 0;
+    cassert_no_null(p);
+    cassert_no_null(res);
+    if (str_str(p->text, ".") == NULL)
+        return;
+
+    text = p->text;
+    res->cpos = p->cpos;
+    while (*text != '\0')
+    {
+        const char_t *next = unicode_next(text, ekUTF8);
+        uint32_t nbytes = (uint32_t)(next - text);
+        if (*text == '.')
+        {
+            if (i < p->cpos)
+                res->cpos -= 1;
+        }
+        else if (n + nbytes < sizeof(res->text))
+        {
+            bmem_copy(cast(res->text + n, byte_t), cast_const(text, byte_t), nbytes);
+            n += nbytes;
+        }
+
+        text = next;
+        i += 1;
+    }
+
+    res->text[n] = '\0';
+    res->apply = TRUE;
+}
+
+/*---------------------------------------------------------------------------*/
+
 /* The cell name is updated while typing */
 static void i_OnCellNameFilter(PropData *data, Event *e)
 {
     const EvText *p = event_params(e, EvText);
+    EvTextFilter *res = event_result(e, EvTextFilter);
     FCell *fcell = NULL;
     cassert_no_null(data);
     cassert(data->has_cell == TRUE);
     fcell = dform_sel_fcell(&data->cellsel);
-    dform_cell_name(data->form, fcell, p->text);
+    i_remove_dots(p, res);
+    dform_cell_name(data->form, fcell, res->apply ? res->text : p->text);
     i_update_cell_name(data, fcell);
     designer_inspect_update(data->app);
 }

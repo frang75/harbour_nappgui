@@ -136,7 +136,7 @@ void dform_draw(const DForm *form, const widget_t swidget, const Font *default_f
 
 void dform_cell_name(const DForm *form, FCell *fcell, const char_t *name);
 
-bool_t dform_cell_name_dup(const DForm *form, const FCell *fcell);
+bool_t dform_cell_name_dup(const DForm *form, const FCell *fcell, String **path);
 
 color_t dform_dup_color(void);
 

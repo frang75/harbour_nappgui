@@ -184,16 +184,31 @@ static const char_t *i_name_prefix(const celltype_t type)
 
 /*---------------------------------------------------------------------------*/
 
-static bool_t i_name_exists(const FLayout *flayout, const char_t *name, const FCell *except)
+static const FLayout *i_sublayout(const FEmbeds *embeds, const FCell *cell)
+{
+    cassert_no_null(cell);
+    if (cell->type == ekCELL_TYPE_LAYOUT)
+        return cell->widget.layout;
+    else if (cell->type == ekCELL_TYPE_EMBED)
+        return fembeds_layout(embeds, tc(cell->widget.embed->path));
+    else
+        return NULL;
+}
+
+/*---------------------------------------------------------------------------*/
+
+/* 'embeds' (optional): Look also inside the embedded layouts */
+static bool_t i_name_exists(const FLayout *flayout, const FEmbeds *embeds, const char_t *name, const FCell *except)
 {
     cassert_no_null(flayout);
     arrst_foreach_const(fcell, flayout->cells, FCell)
+        const FLayout *sublayout = i_sublayout(embeds, fcell);
         if (fcell != except && str_equ(fcell->name, name) == TRUE)
             return TRUE;
 
-        if (fcell->type == ekCELL_TYPE_LAYOUT)
+        if (sublayout != NULL)
         {
-            if (i_name_exists(fcell->widget.layout, name, except) == TRUE)
+            if (i_name_exists(sublayout, embeds, name, except) == TRUE)
                 return TRUE;
         }
     arrst_end()
@@ -205,7 +220,8 @@ static bool_t i_name_exists(const FLayout *flayout, const char_t *name, const FC
 /*
  * Automatic cell naming (Designer policy, not nflib):
  * - Empty cells: 'empty' (no suffix, can be repeated).
- * - Cells with content: '<prefix><n>', 'n' the first free number for that prefix.
+ * - Cells with content: '<prefix><n>', 'n' the first free number for that prefix
+ *   (the names inside the embedded layouts are also taken into account).
  * - Cells renamed by the user (user_name == TRUE) never change.
  */
 static void i_cell_autoname_as(const DForm *form, FCell *fcell, const celltype_t type)
@@ -228,7 +244,7 @@ static void i_cell_autoname_as(const DForm *form, FCell *fcell, const celltype_t
         for (;;)
         {
             bstd_sprintf(name, sizeof(name), "%s%d", prefix, n);
-            if (i_name_exists(form->fform->layout, name, fcell) == FALSE)
+            if (i_name_exists(form->fform->layout, form->embeds, name, fcell) == FALSE)
                 break;
             n += 1;
         }
@@ -526,19 +542,6 @@ static bool_t i_sel_in_embed(const ArrSt(DSelect) *path, const DSelect *sel)
 
 /*---------------------------------------------------------------------------*/
 
-static const FLayout *i_sublayout(const FEmbeds *embeds, const FCell *cell)
-{
-    cassert_no_null(cell);
-    if (cell->type == ekCELL_TYPE_LAYOUT)
-        return cell->widget.layout;
-    else if (cell->type == ekCELL_TYPE_EMBED)
-        return fembeds_layout(embeds, tc(cell->widget.embed->path));
-    else
-        return NULL;
-}
-
-/*---------------------------------------------------------------------------*/
-
 /* Selection of the sublayout (own or embedded) contained in the selected cell */
 static bool_t i_sublayout_sel(const DForm *form, const DSelect *sel, DSelect *laysel)
 {
@@ -777,7 +780,7 @@ static void i_paste_cell_name(const DForm *form, FCell *fcell)
 {
     cassert_no_null(form);
     cassert_no_null(fcell);
-    if (fcell->user_name == TRUE && i_name_exists(form->fform->layout, tc(fcell->name), fcell) == TRUE)
+    if (fcell->user_name == TRUE && i_name_exists(form->fform->layout, NULL, tc(fcell->name), fcell) == TRUE)
         fcell->user_name = FALSE;
 
     i_cell_autoname(form, fcell);
@@ -3207,18 +3210,37 @@ void dform_cell_name(const DForm *form, FCell *fcell, const char_t *name)
 
 /*---------------------------------------------------------------------------*/
 
+static void i_path_prefix(String **path, const FCell *fcell)
+{
+    String *npath = NULL;
+    cassert_no_null(path);
+    cassert_no_null(fcell);
+    npath = str_printf("%s.%s", tc(fcell->name), tc(*path));
+    str_destroy(path);
+    *path = npath;
+}
+
+/*---------------------------------------------------------------------------*/
+
 /* Empty cells are skipped at runtime, so they never clash */
-static bool_t i_name_dup(const FLayout *flayout, const char_t *name, const FCell *except)
+static bool_t i_own_dup(const FLayout *flayout, const char_t *name, const FCell *except, String **path)
 {
     cassert_no_null(flayout);
+    cassert_no_null(path);
     arrst_foreach_const(fcell, flayout->cells, FCell)
         if (fcell != except && fcell->type != ekCELL_TYPE_EMPTY && str_equ(fcell->name, name) == TRUE)
+        {
+            *path = str_c(name);
             return TRUE;
+        }
 
         if (fcell->type == ekCELL_TYPE_LAYOUT)
         {
-            if (i_name_dup(fcell->widget.layout, name, except) == TRUE)
+            if (i_own_dup(fcell->widget.layout, name, except, path) == TRUE)
+            {
+                i_path_prefix(path, fcell);
                 return TRUE;
+            }
         }
     arrst_end()
     return FALSE;
@@ -3226,14 +3248,62 @@ static bool_t i_name_dup(const FLayout *flayout, const char_t *name, const FCell
 
 /*---------------------------------------------------------------------------*/
 
-bool_t dform_cell_name_dup(const DForm *form, const FCell *fcell)
+/* Same order as the runtime search: Own cells first, then the embedded layouts */
+static bool_t i_embed_dup(const FLayout *flayout, const FEmbeds *embeds, const char_t *name, String **path)
 {
+    cassert_no_null(flayout);
+    arrst_foreach_const(fcell, flayout->cells, FCell)
+        const FLayout *sublayout = i_sublayout(embeds, fcell);
+        if (sublayout != NULL)
+        {
+            bool_t dup = FALSE;
+            if (fcell->type == ekCELL_TYPE_EMBED)
+                dup = i_own_dup(sublayout, name, NULL, path);
+
+            if (dup == FALSE)
+                dup = i_embed_dup(sublayout, embeds, name, path);
+
+            if (dup == TRUE)
+            {
+                i_path_prefix(path, fcell);
+                return TRUE;
+            }
+        }
+    arrst_end()
+    return FALSE;
+}
+
+/*---------------------------------------------------------------------------*/
+
+/* 'path' (optional) is the location of the first cell with the same name */
+bool_t dform_cell_name_dup(const DForm *form, const FCell *fcell, String **path)
+{
+    String *dpath = NULL;
+    bool_t dup = FALSE;
     cassert_no_null(form);
     cassert_no_null(form->fform);
     cassert_no_null(fcell);
     if (fcell->type == ekCELL_TYPE_EMPTY)
         return FALSE;
-    return i_name_dup(form->fform->layout, tc(fcell->name), fcell);
+
+    dup = i_own_dup(form->fform->layout, tc(fcell->name), fcell, &dpath);
+
+    /* The other cell is directly in main layout */
+    if (dup == TRUE && str_equ(dpath, tc(fcell->name)) == TRUE)
+    {
+        str_destroy(&dpath);
+        dpath = str_printf("%s (%s)", tc(fcell->name), gui_text(TEXT_MAIN_LAYOUT));
+    }
+
+    if (dup == FALSE)
+        dup = i_embed_dup(form->fform->layout, form->embeds, tc(fcell->name), &dpath);
+
+    if (dup == TRUE && path != NULL)
+        *path = dpath;
+    else
+        str_destopt(&dpath);
+
+    return dup;
 }
 
 /*---------------------------------------------------------------------------*/
@@ -3496,7 +3566,7 @@ color_t dform_selpath_color(const DForm *form, const uint32_t col, const uint32_
     {
         const DSelect *sel = i_inspect_cellsel(form, row);
         const FCell *cell = i_sel_fcell(sel);
-        if (i_sel_in_embed(form->sel_path, sel) == FALSE && dform_cell_name_dup(form, cell) == TRUE)
+        if (i_sel_in_embed(form->sel_path, sel) == FALSE && dform_cell_name_dup(form, cell, NULL) == TRUE)
             return dform_dup_color();
     }
 
