@@ -72,6 +72,8 @@ _nflib_api void flayout_add_vline(FLayout *layout, FVline *vline, const uint32_t
 
 _nflib_api void flayout_add_layout(FLayout *layout, FLayout *sublayout, const uint32_t col, const uint32_t row);
 
+_nflib_api void flayout_add_embed(FLayout *layout, FEmbed *embed, const uint32_t col, const uint32_t row);
+
 _nflib_api uint32_t flayout_ncols(const FLayout *layout);
 
 _nflib_api uint32_t flayout_nrows(const FLayout *layout);

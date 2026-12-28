@@ -37,6 +37,7 @@ typedef struct _fvline_t FVline;
 typedef struct _fwidget_t FWidget;
 typedef struct _fcell_t FCell;
 typedef struct _flayout_t FLayout;
+typedef struct _fembed_t FEmbed;
 typedef struct _fform_t FForm;
 
 /* Don't change the order. Add new values to end */
@@ -65,7 +66,8 @@ typedef enum _celltype_t
     ekCELL_TYPE_VLINE,
     ekCELL_TYPE_TABS,
     ekCELL_TYPE_PANEL,
-    ekCELL_TYPE_DATEVIEW
+    ekCELL_TYPE_DATEVIEW,
+    ekCELL_TYPE_EMBED
 } celltype_t;
 
 /* Don't change the order. Add new values to end */
@@ -215,7 +217,7 @@ struct _fcombo_t
 
 struct _ftabs_t
 {
-	real32_t min_width;
+    real32_t min_width;
     ArrSt(FElem) *elems;
 };
 
@@ -228,17 +230,17 @@ struct _flistbox_t
 
 struct _fslider_t
 {
-	real32_t min_width;
+    real32_t min_width;
 };
 
 struct _fvslider_t
 {
-	real32_t min_height;
+    real32_t min_height;
 };
 
 struct _fprogress_t
 {
-	real32_t min_width;
+    real32_t min_width;
 };
 
 struct _fview_t
@@ -264,7 +266,7 @@ struct _fimage_t
 {
     String *path;
     scale_t scale;
-	real32_t min_width;
+    real32_t min_width;
     real32_t min_height;
 };
 
@@ -348,6 +350,7 @@ struct _fwidget_t
     FHline *hline;
     FVline *vline;
     FLayout *layout;
+    FEmbed *embed;
 };
 
 struct _fcell_t
@@ -384,6 +387,11 @@ struct _flayout_t
     ArrSt(FColumn) *cols;
     ArrSt(FRow) *rows;
     ArrSt(FCell) *cells;
+};
+
+struct _fembed_t
+{
+    String *path;
 };
 
 struct _fform_t

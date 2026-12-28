@@ -26,6 +26,7 @@
 #include "fpanel.h"
 #include "fhline.h"
 #include "fvline.h"
+#include "fembed.h"
 #include <gui/gui.h>
 #include <gui/cell.h>
 #include <gui/layout.h>
@@ -60,7 +61,7 @@
 
 /*---------------------------------------------------------------------------*/
 
-static uint16_t i_VERSION = 17;
+static uint16_t i_VERSION = 18;
 static void i_write_layout(Stream *stm, const FLayout *layout);
 
 /*---------------------------------------------------------------------------*/
@@ -181,6 +182,10 @@ static void i_remove_cell(FCell *cell)
         flayout_destroy(&cell->widget.layout);
         break;
 
+    case ekCELL_TYPE_EMBED:
+        fembed_destroy(&cell->widget.embed);
+        break;
+
     default:
         cassert_default(cell->type);
     }
@@ -208,6 +213,7 @@ static void i_remove_cell(FCell *cell)
     cassert(cell->widget.hline == NULL);
     cassert(cell->widget.vline == NULL);
     cassert(cell->widget.layout == NULL);
+    cassert(cell->widget.embed == NULL);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -612,6 +618,15 @@ static FVline *i_read_vline(Stream *stm)
 
 /*---------------------------------------------------------------------------*/
 
+static FEmbed *i_read_embed(Stream *stm)
+{
+    FEmbed *embed = heap_new0(FEmbed);
+    embed->path = str_read(stm);
+    return embed;
+}
+
+/*---------------------------------------------------------------------------*/
+
 static void i_read_cell(Stream *stm, FCell *cell, const uint16_t *vers)
 {
     cassert_no_null(cell);
@@ -731,6 +746,9 @@ static void i_read_cell(Stream *stm, FCell *cell, const uint16_t *vers)
             cell->widget.layout = flayout_read_with_vers(stm, *vers);
         else
             cell->widget.layout = flayout_read(stm);
+        break;
+    case ekCELL_TYPE_EMBED:
+        cell->widget.embed = i_read_embed(stm);
         break;
     default:
         cassert_default(cell->type);
@@ -1085,6 +1103,14 @@ static void i_write_vline(Stream *stm, const FVline *vline)
 
 /*---------------------------------------------------------------------------*/
 
+static void i_write_embed(Stream *stm, const FEmbed *embed)
+{
+    cassert_no_null(embed);
+    str_write(stm, embed->path);
+}
+
+/*---------------------------------------------------------------------------*/
+
 static void i_write_cell(Stream *stm, const FCell *cell)
 {
     cassert_no_null(cell);
@@ -1172,6 +1198,9 @@ static void i_write_cell(Stream *stm, const FCell *cell)
         break;
     case ekCELL_TYPE_LAYOUT:
         i_write_layout(stm, cell->widget.layout);
+        break;
+    case ekCELL_TYPE_EMBED:
+        i_write_embed(stm, cell->widget.embed);
         break;
     default:
         cassert_default(cell->type);
@@ -1654,6 +1683,20 @@ void flayout_add_layout(FLayout *layout, FLayout *sublayout, const uint32_t col,
     cell->halign = ekHALIGN_JUSTIFY;
     cell->valign = ekVALIGN_JUSTIFY;
     cell->widget.layout = sublayout;
+}
+
+/*---------------------------------------------------------------------------*/
+
+void flayout_add_embed(FLayout *layout, FEmbed *embed, const uint32_t col, const uint32_t row)
+{
+    FCell *cell = i_cell(layout, col, row);
+    cassert_no_null(cell);
+    cassert_no_null(embed);
+    cassert(cell->type == ekCELL_TYPE_EMPTY);
+    cell->type = ekCELL_TYPE_EMBED;
+    cell->halign = ekHALIGN_JUSTIFY;
+    cell->valign = ekVALIGN_JUSTIFY;
+    cell->widget.embed = embed;
 }
 
 /*---------------------------------------------------------------------------*/
@@ -2213,6 +2256,7 @@ bool_t flayout_allow_tabstop(const celltype_t type)
     case ekCELL_TYPE_DATEVIEW:
     case ekCELL_TYPE_PANEL:
     case ekCELL_TYPE_LAYOUT:
+    case ekCELL_TYPE_EMBED:
         return TRUE;
 
     default:

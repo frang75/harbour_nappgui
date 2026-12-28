@@ -61,6 +61,7 @@ static void i_dbind(void)
     dbind_enum(celltype_t, ekCELL_TYPE_HLINE, "");
     dbind_enum(celltype_t, ekCELL_TYPE_VLINE, "");
     dbind_enum(celltype_t, ekCELL_TYPE_LAYOUT, "");
+    dbind_enum(celltype_t, ekCELL_TYPE_EMBED, "");
     dbind_enum(halign_t, ekHALIGN_LEFT, "Left");
     dbind_enum(halign_t, ekHALIGN_CENTER, "Center");
     dbind_enum(halign_t, ekHALIGN_RIGHT, "Right");
@@ -198,6 +199,7 @@ static void i_dbind(void)
     dbind(FLayout, ArrSt(FColumn) *, cols);
     dbind(FLayout, ArrSt(FRow) *, rows);
     dbind(FLayout, ArrSt(FCell) *, cells);
+    dbind(FEmbed, String *, path);
     dbind(FForm, String *, description);
     dbind(FForm, FLayout *, layout);
     dbind_default(FFont, ffamily_t, family, ekFFAMILY_REGULAR);
@@ -436,6 +438,7 @@ static void i_dbind(void)
     dbind(FWidget, FHline*, hline);
     dbind(FWidget, FVline*, vline);
     dbind(FWidget, FLayout *, layout);
+    dbind(FWidget, FEmbed *, embed);
     dbind(FCell, FWidget, widget);
 
     dbind_default(FWidget, FLabel *, label, NULL);
@@ -461,6 +464,7 @@ static void i_dbind(void)
     dbind_default(FWidget, FHline*, hline, NULL);
     dbind_default(FWidget, FVline*, vline, NULL);
     dbind_default(FWidget, FLayout *, layout, NULL);
+    dbind_default(FWidget, FEmbed *, embed, NULL);
 }
 
 /*---------------------------------------------------------------------------*/
