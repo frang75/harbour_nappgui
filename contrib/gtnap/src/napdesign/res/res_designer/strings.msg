@@ -31,6 +31,7 @@ TEXT_NEW_VLINE      A new vertical separator will be placed in cell '%s' (%d, %d
 TEXT_NEW_SUBLAYOUT  A new sublayout will be placed in cell '%s' (%d, %d)
 TEXT_NEW_EMBED      A new embedded layout will be placed in cell '%s' (%d, %d)
 TEXT_CHANGE_EMBED   Select the form embedded in cell '%s' (%d, %d)
+TEXT_EMBED_CYCLIC   The content can't be pasted here. It embeds a form that contains the current one.
 TEXT_NO_EMBED_FORMS There are no forms available to embed. The form must be saved in this folder and it can't contain the current form.
 TEXT_NEW_FORM       A new form will be created with this filename and properties
 TEXT_PROPS_FORM     Change the filename and forms properties

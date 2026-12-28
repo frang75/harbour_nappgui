@@ -1741,3 +1741,13 @@ FEmbed *dialog_embed_layout(Window *parent, const Font *font, const DSelect *sel
     i_remove_dialog_data(&data);
     return fembed;
 }
+
+/*---------------------------------------------------------------------------*/
+
+void dialog_embed_cyclic(Window *parent, const Font *font)
+{
+    DialogData data = i_dialog_data();
+    Layout *layout = layout_create(1, 1);
+    i_modal_launch(parent, &data, layout, font, ERROR24_PNG, TEXT_EMBED_LAYOUT, gui_text(TEXT_EMBED_CYCLIC), ekDBUT_ONLY_OK);
+    i_remove_dialog_data(&data);
+}

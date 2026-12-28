@@ -30,6 +30,8 @@ const char_t *designer_folder_path(const Designer *app);
 
 ArrPt(String) *designer_embed_forms(const Designer *app);
 
+bool_t designer_embed_cyclic(const Designer *app, const ArrPt(String) *paths);
+
 const Font *designer_default_font(const Designer *app);
 
 const DColors *designer_colors(const Designer *app);

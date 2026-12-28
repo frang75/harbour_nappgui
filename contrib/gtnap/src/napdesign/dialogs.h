@@ -77,3 +77,5 @@ FLayout *dialog_horizontal_layout(Window *parent, const Font *font, const DSelec
 FLayout *dialog_grid_layout(Window *parent, const Font *font, const DSelect *sel);
 
 FEmbed *dialog_embed_layout(Window *parent, const Font *font, const DSelect *sel, const ArrPt(String) *forms, const char_t *current);
+
+void dialog_embed_cyclic(Window *parent, const Font *font);

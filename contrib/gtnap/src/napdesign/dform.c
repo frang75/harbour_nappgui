@@ -573,6 +573,19 @@ static bool_t i_sublayout_sel(const DForm *form, const DSelect *sel, DSelect *la
 
 /*---------------------------------------------------------------------------*/
 
+/* If the selection is inside an embedded layout, select the cell that contains it */
+static void i_exit_embed(ArrSt(DSelect) *path, DSelect *sel)
+{
+    cassert_no_null(sel);
+    while (sel->dlayout != NULL && i_sel_in_embed(path, sel) == TRUE)
+    {
+        arrst_pop(path, NULL, DSelect);
+        *sel = *arrst_last_const(path, DSelect);
+    }
+}
+
+/*---------------------------------------------------------------------------*/
+
 /*
  * Property editor shows a single node for each object:
  * - Widget:      [Cell][Widget]                         --> cellsel
@@ -880,6 +893,18 @@ static void i_destroy_visual(DForm *form)
 
 /*---------------------------------------------------------------------------*/
 
+static bool_t i_has_embeds(const FLayout *flayout)
+{
+    ArrPt(String) *paths = arrpt_create(String);
+    bool_t has = FALSE;
+    flayout_embed_paths(flayout, paths);
+    has = (bool_t)(arrpt_size(paths, String) > 0);
+    arrpt_destroy(&paths, str_destroy, String);
+    return has;
+}
+
+/*---------------------------------------------------------------------------*/
+
 static bool_t i_valid_step(const FLayout *flayout, const DSelect *sel)
 {
     uint32_t ncols = flayout_ncols(flayout);
@@ -963,6 +988,20 @@ static void i_rebuild(DForm *form, DSelect *sel)
 
     form->sel = *sel;
     arrst_destroy(&path, NULL, DSelect);
+}
+
+/*---------------------------------------------------------------------------*/
+
+bool_t dform_update_embeds(DForm *form)
+{
+    cassert_no_null(form);
+    if (form->window != NULL && i_has_embeds(form->fform->layout) == TRUE)
+    {
+        i_rebuild(form, &form->sel);
+        return TRUE;
+    }
+
+    return FALSE;
 }
 
 /*---------------------------------------------------------------------------*/
@@ -1229,18 +1268,6 @@ static void i_new_vline(FVline *fvline, const DSelect *sel)
     fvline_synchro(fvline, line);
     flayout_add_vline(sel->flayout, fvline, sel->col, sel->row);
     layout_line(sel->glayout, line, sel->col, sel->row);
-}
-
-/*---------------------------------------------------------------------------*/
-
-static bool_t i_has_embeds(const FLayout *flayout)
-{
-    ArrPt(String) *paths = arrpt_create(String);
-    bool_t has = FALSE;
-    flayout_embed_paths(flayout, paths);
-    has = (bool_t)(arrpt_size(paths, String) > 0);
-    arrpt_destroy(&paths, str_destroy, String);
-    return has;
 }
 
 /*---------------------------------------------------------------------------*/
@@ -2044,6 +2071,33 @@ bool_t dform_OnCopy(DForm *form, DClipBoard *clipboard)
 
 /*---------------------------------------------------------------------------*/
 
+static bool_t i_paste_cyclic(const DForm *form, const DClipBoard *clipboard)
+{
+    ArrPt(String) *paths = arrpt_create(String);
+    bool_t cyclic = FALSE;
+    cassert_no_null(form);
+    cassert_no_null(clipboard);
+    if (clipboard->fcell != NULL)
+    {
+        if (clipboard->fcell->type == ekCELL_TYPE_EMBED)
+            arrpt_append(paths, str_copy(clipboard->fcell->widget.embed->path), String);
+        else if (clipboard->fcell->type == ekCELL_TYPE_LAYOUT)
+            flayout_embed_paths(clipboard->fcell->widget.layout, paths);
+    }
+    else if (clipboard->flayout != NULL)
+    {
+        flayout_embed_paths(clipboard->flayout, paths);
+    }
+
+    if (arrpt_size(paths, String) > 0)
+        cyclic = designer_embed_cyclic(form->app, paths);
+
+    arrpt_destroy(&paths, str_destroy, String);
+    return cyclic;
+}
+
+/*---------------------------------------------------------------------------*/
+
 bool_t dform_OnPaste(DForm *form, const DClipBoard *clipboard, Panel *inspect, Panel *propedit)
 {
     cassert_no_null(form);
@@ -2052,6 +2106,12 @@ bool_t dform_OnPaste(DForm *form, const DClipBoard *clipboard, Panel *inspect, P
     {
         const char_t *folder_path = designer_folder_path(form->app);
         const DColors *colors = designer_colors(form->app);
+
+        if (i_paste_cyclic(form, clipboard) == TRUE)
+        {
+            dialog_embed_cyclic(designer_main_window(form->app), designer_default_font(form->app));
+            return FALSE;
+        }
 
         if (clipboard->fcell != NULL)
         {
@@ -2276,6 +2336,7 @@ static void i_apply_undo_frame(DForm *form, const uint32_t pos, Panel *inspect, 
         }
 
         i_path_at_mouse(form->dlayout, form->fform->layout, form->embeds, form->glayout, cpos.x, cpos.y, form->sel_path, &sel);
+        i_exit_embed(form->sel_path, &sel);
         inspect_set(inspect, form);
         i_propedit_set(form, propedit, &sel);
         form->sel = sel;
@@ -2418,15 +2479,7 @@ static bool_t i_promote(DForm *form, FLayout *top_layout, const uint32_t col, co
             R2Df rect = dlayout_fcell_rect(form->dlayout, form->fform->layout, top_layout, col, row);
             i_path_at_mouse(form->dlayout, form->fform->layout, form->embeds, form->glayout, rect.pos.x + rect.size.width / 2, rect.pos.y + rect.size.height / 2, form->sel_path, &nsel);
 
-            /* Don't go into the embedded layout */
-            if (flayout_ccell(top_layout, col, row)->type == ekCELL_TYPE_EMBED)
-            {
-                while (nsel.flayout != top_layout && arrst_size(form->sel_path, DSelect) > 1)
-                {
-                    arrst_pop(form->sel_path, NULL, DSelect);
-                    nsel = *arrst_last_const(form->sel_path, DSelect);
-                }
-            }
+            i_exit_embed(form->sel_path, &nsel);
         }
         else
         {

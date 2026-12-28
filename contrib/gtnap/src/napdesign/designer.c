@@ -307,6 +307,7 @@ static bool_t i_open_form(Designer *app, const uint32_t index, const bool_t user
     {
         bool_t can_undo = dform_can_undo(form);
         bool_t can_redo = dform_can_redo(form);
+        dform_update_embeds(form);
         dform_compose(form);
         dform_set(form, app->inspect, app->propedit);
         dform_origin(form, v2df(50, 50));
@@ -399,8 +400,10 @@ static void i_init_forms(Designer *app, const char_t *path)
 
 /*---------------------------------------------------------------------------*/
 
-static void i_save_forms(Designer *app)
+/* Returns TRUE if any form other than the visible one has been saved */
+static bool_t i_save_forms(Designer *app)
 {
+    bool_t others = FALSE;
     cassert_no_null(app);
     arrpt_foreach(form, app->forms, DForm)
         bool_t need_save = FALSE;
@@ -416,11 +419,14 @@ static void i_save_forms(Designer *app)
             {
                 dform_write(stm, form);
                 stm_close(&stm);
+                if (form_i != app->config.sel_form)
+                    others = TRUE;
             }
 
             str_destroy(&path);
         }
     arrpt_end()
+    return others;
 }
 
 /*---------------------------------------------------------------------------*/
@@ -453,9 +459,27 @@ static void i_OnOpenFormsClick(Designer *app, Event *e)
 
 /*---------------------------------------------------------------------------*/
 
+/* A saved form can be embedded in the visible one */
+static void i_update_embeds(Designer *app)
+{
+    cassert_no_null(app);
+    if (app->config.sel_form != UINT32_MAX)
+    {
+        DForm *form = arrpt_get(app->forms, app->config.sel_form, DForm);
+        if (dform_update_embeds(form) == TRUE)
+        {
+            dform_set(form, app->inspect, app->propedit);
+            view_update(app->canvas);
+        }
+    }
+}
+
+/*---------------------------------------------------------------------------*/
+
 static void i_OnSaveFormsClick(Designer *app, Event *e)
 {
-    i_save_forms(app);
+    if (i_save_forms(app) == TRUE)
+        i_update_embeds(app);
     i_update_form_controls(app, TRUE);
     unref(e);
 }
@@ -766,8 +790,7 @@ static void i_OnPasteClick(Designer *app, Event *e)
     if (app->config.sel_form != UINT32_MAX)
     {
         DForm *form = arrpt_get(app->forms, app->config.sel_form, DForm);
-        bool_t ok = dform_OnPaste(form, &app->clipboard, app->inspect, app->propedit);
-        cassert_unref(ok == TRUE, ok);
+        dform_OnPaste(form, &app->clipboard, app->inspect, app->propedit);
     }
 }
 
@@ -2473,14 +2496,10 @@ static bool_t i_refs_to_cyclic(const FormRefs *form, const ArrSt(FormRefs) *form
 
 /*---------------------------------------------------------------------------*/
 
-ArrPt(String) *designer_embed_forms(const Designer *app)
+/* Mark all forms that contain, at any level, the selected one */
+static void i_mark_cyclic(ArrSt(FormRefs) *forms)
 {
-    ArrPt(String) *names = arrpt_create(String);
-    ArrSt(FormRefs) *forms = NULL;
     bool_t changed = TRUE;
-    cassert_no_null(app);
-    forms = i_forms_refs(app->forms, app->form_list, tc(app->config.folder_path), app->config.sel_form);
-
     while (changed == TRUE)
     {
         changed = FALSE;
@@ -2492,7 +2511,17 @@ ArrPt(String) *designer_embed_forms(const Designer *app)
             }
         arrst_end()
     }
+}
 
+/*---------------------------------------------------------------------------*/
+
+ArrPt(String) *designer_embed_forms(const Designer *app)
+{
+    ArrPt(String) *names = arrpt_create(String);
+    ArrSt(FormRefs) *forms = NULL;
+    cassert_no_null(app);
+    forms = i_forms_refs(app->forms, app->form_list, tc(app->config.folder_path), app->config.sel_form);
+    i_mark_cyclic(forms);
     arrst_foreach_const(form, forms, FormRefs)
         if (form->in_disk == TRUE && form->cyclic == FALSE)
             arrpt_append(names, str_c(form->name), String);
@@ -2500,6 +2529,25 @@ ArrPt(String) *designer_embed_forms(const Designer *app)
 
     arrst_destroy(&forms, i_remove_form_refs, FormRefs);
     return names;
+}
+
+/*---------------------------------------------------------------------------*/
+
+bool_t designer_embed_cyclic(const Designer *app, const ArrPt(String) *paths)
+{
+    ArrSt(FormRefs) *forms = NULL;
+    bool_t cyclic = FALSE;
+    cassert_no_null(app);
+    forms = i_forms_refs(app->forms, app->form_list, tc(app->config.folder_path), app->config.sel_form);
+    i_mark_cyclic(forms);
+    arrpt_foreach_const(path, paths, String)
+        arrst_foreach_const(form, forms, FormRefs)
+            if (form->cyclic == TRUE && str_equ(path, form->name) == TRUE)
+                cyclic = TRUE;
+        arrst_end()
+    arrpt_end()
+    arrst_destroy(&forms, i_remove_form_refs, FormRefs);
+    return cyclic;
 }
 
 /*---------------------------------------------------------------------------*/

@@ -14,6 +14,8 @@ void dform_write(Stream *stm, DForm *form);
 
 void dform_compose(DForm *form);
 
+bool_t dform_update_embeds(DForm *form);
+
 void dform_description(DForm *form, const char_t *desc);
 
 const char_t* dform_get_description(const DForm *form);
