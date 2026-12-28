@@ -82,7 +82,8 @@ typedef enum _drawer_t
     ekDRAWER_TABLE_FRAME_PROPS,
     ekDRAWER_TABLE_COLS_PROPS,
     ekDRAWER_PANEL_PROPS,
-    ekDRAWER_DATEVIEW_PROPS
+    ekDRAWER_DATEVIEW_PROPS,
+    ekDRAWER_EMBED_PROPS
 } drawer_t;
 
 typedef enum _layelem_t

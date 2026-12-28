@@ -526,11 +526,59 @@ static bool_t i_sel_in_embed(const ArrSt(DSelect) *path, const DSelect *sel)
 
 /*---------------------------------------------------------------------------*/
 
+static const FLayout *i_sublayout(const FEmbeds *embeds, const FCell *cell)
+{
+    cassert_no_null(cell);
+    if (cell->type == ekCELL_TYPE_LAYOUT)
+        return cell->widget.layout;
+    else if (cell->type == ekCELL_TYPE_EMBED)
+        return fembeds_layout(embeds, tc(cell->widget.embed->path));
+    else
+        return NULL;
+}
+
+/*---------------------------------------------------------------------------*/
+
+/* Selection of the sublayout (own or embedded) contained in the selected cell */
+static bool_t i_sublayout_sel(const DForm *form, const DSelect *sel, DSelect *laysel)
+{
+    const DCell *dcell = NULL;
+    cassert_no_null(form);
+    cassert_no_null(sel);
+    cassert_no_null(laysel);
+    dcell = dlayout_cell(sel->dlayout, sel->col, sel->row);
+    cassert_no_null(dcell);
+    if (dcell->sublayout == NULL)
+        return FALSE;
+
+    /* The sublayout is in the selection path */
+    arrst_foreach_const(nsel, form->sel_path, DSelect)
+        if (nsel->dlayout == dcell->sublayout)
+        {
+            *laysel = *nsel;
+            if (laysel->elem == ekLAYELEM_CELL)
+                laysel->elem = ekLAYELEM_LAYOUT;
+            return TRUE;
+        }
+    arrst_end()
+
+    laysel->dlayout = dcell->sublayout;
+    laysel->flayout = cast(i_sublayout(form->embeds, flayout_ccell(sel->flayout, sel->col, sel->row)), FLayout);
+    laysel->glayout = layout_get_layout(sel->glayout, sel->col, sel->row);
+    laysel->elem = ekLAYELEM_LAYOUT;
+    laysel->col = 0;
+    laysel->row = 0;
+    return TRUE;
+}
+
+/*---------------------------------------------------------------------------*/
+
 /*
  * Property editor shows a single node for each object:
- * - Widget:      [Cell][Widget]               --> cellsel
- * - Sublayout:   [Cell][Layout][Column][Row]  --> cellsel + laysel
- * - Main layout: [Layout][Column][Row]        --> laysel
+ * - Widget:      [Cell][Widget]                         --> cellsel
+ * - Sublayout:   [Cell][Layout][Column][Row]            --> cellsel + laysel
+ * - Embedded:    [Cell][Embedded][Layout][Column][Row]  --> cellsel + laysel (if it can be read)
+ * - Main layout: [Layout][Column][Row]                  --> laysel
  * 'cellsel' always points to the parent layout (ekLAYELEM_CELL).
  * 'laysel' always points to the edited layout (ekLAYELEM_LAYOUT or margins).
  */
@@ -540,77 +588,29 @@ static void i_propedit_set(DForm *form, Panel *propedit, const DSelect *sel)
     cassert_no_null(sel);
     if (sel->flayout == NULL)
     {
-        propedit_set(propedit, form, NULL, NULL);
-    }
-    else if (i_sel_in_embed(form->sel_path, sel) == TRUE)
-    {
-        /* Margins of the embedded layout: Show the cell that contains it */
-        const DSelect *psel = NULL;
-        if (sel->elem != ekLAYELEM_CELL)
-            psel = i_parent_sel(form->sel_path, sel);
-
-        if (psel != NULL && i_sel_in_embed(form->sel_path, psel) == FALSE && flayout_ccell(psel->flayout, psel->col, psel->row)->type == ekCELL_TYPE_EMBED)
-        {
-            propedit_set(propedit, form, psel, NULL);
-        }
-        /* TODO: Show the properties, but disabled */
-        else
-        {
-            propedit_set(propedit, form, NULL, NULL);
-        }
+        propedit_set(propedit, form, NULL, NULL, FALSE);
     }
     else if (sel->elem == ekLAYELEM_CELL)
     {
-        const FCell *fcell = flayout_ccell(sel->flayout, sel->col, sel->row);
-        cassert_no_null(fcell);
-        if (fcell->type == ekCELL_TYPE_LAYOUT)
-        {
-            DCell *dcell = dlayout_cell(sel->dlayout, sel->col, sel->row);
-            DSelect laysel;
-            bool_t found = FALSE;
-            cassert_no_null(dcell);
-            cassert_no_null(dcell->sublayout);
-
-            /* The sublayout is in the selection path */
-            arrst_foreach_const(nsel, form->sel_path, DSelect)
-                if (found == FALSE && nsel->dlayout == dcell->sublayout)
-                {
-                    laysel = *nsel;
-                    if (laysel.elem == ekLAYELEM_CELL)
-                        laysel.elem = ekLAYELEM_LAYOUT;
-                    found = TRUE;
-                }
-            arrst_end()
-
-            if (found == FALSE)
-            {
-                laysel.dlayout = dcell->sublayout;
-                laysel.flayout = fcell->widget.layout;
-                laysel.glayout = layout_get_layout(sel->glayout, sel->col, sel->row);
-                laysel.elem = ekLAYELEM_LAYOUT;
-                laysel.col = 0;
-                laysel.row = 0;
-            }
-
-            propedit_set(propedit, form, sel, &laysel);
-        }
-        else
-        {
-            propedit_set(propedit, form, sel, NULL);
-        }
+        DSelect laysel;
+        bool_t has_layout = i_sublayout_sel(form, sel, &laysel);
+        bool_t locked = i_sel_in_embed(form->sel_path, sel);
+        propedit_set(propedit, form, sel, has_layout ? &laysel : NULL, locked);
     }
     else
     {
-        /* Layout or margin selected: Main layout or sublayout node */
+        /* Layout or margin selected: Main layout, sublayout or embedded layout node */
         const DSelect *psel = NULL;
+        bool_t locked = FALSE;
         if (sel->flayout != form->fform->layout)
         {
             psel = i_parent_sel(form->sel_path, sel);
             cassert_no_null(psel);
             cassert(psel->elem == ekLAYELEM_CELL);
+            locked = i_sel_in_embed(form->sel_path, psel);
         }
 
-        propedit_set(propedit, form, psel, sel);
+        propedit_set(propedit, form, psel, sel, locked);
     }
 }
 
@@ -893,19 +893,6 @@ static bool_t i_valid_step(const FLayout *flayout, const DSelect *sel)
         return (bool_t)(sel->row + 1 < nrows);
     else
         return TRUE;
-}
-
-/*---------------------------------------------------------------------------*/
-
-static const FLayout *i_sublayout(const FEmbeds *embeds, const FCell *cell)
-{
-    cassert_no_null(cell);
-    if (cell->type == ekCELL_TYPE_LAYOUT)
-        return cell->widget.layout;
-    else if (cell->type == ekCELL_TYPE_EMBED)
-        return fembeds_layout(embeds, tc(cell->widget.embed->path));
-    else
-        return NULL;
 }
 
 /*---------------------------------------------------------------------------*/
@@ -1724,7 +1711,7 @@ static newres_t i_new_widget(DForm *form, Window *window, Panel *inspect, Panel 
     case ekWIDGET_EMBED_LAYOUT:
     {
         ArrPt(String) *forms = designer_embed_forms(form->app);
-        FEmbed *fembed = dialog_embed_layout(window, font, sel, forms);
+        FEmbed *fembed = dialog_embed_layout(window, font, sel, forms, NULL);
         arrpt_destroy(&forms, str_destroy, String);
         if (fembed != NULL)
         {
@@ -2323,6 +2310,39 @@ bool_t dform_OnRedo(DForm *form, Panel *inspect, Panel *propedit)
     }
 
     return FALSE;
+}
+
+/*---------------------------------------------------------------------------*/
+
+bool_t dform_OnChangeEmbed(DForm *form, Window *window, Panel *inspect, Panel *propedit, const Font *font, const DSelect *sel)
+{
+    bool_t changed = FALSE;
+    FCell *fcell = flayout_cell(sel->flayout, sel->col, sel->row);
+    ArrPt(String) *forms = NULL;
+    FEmbed *fembed = NULL;
+    cassert_no_null(form);
+    cassert_no_null(fcell);
+    cassert(fcell->type == ekCELL_TYPE_EMBED);
+    cassert(i_sel_in_embed(form->sel_path, sel) == FALSE);
+    forms = designer_embed_forms(form->app);
+    fembed = dialog_embed_layout(window, font, sel, forms, tc(fcell->widget.embed->path));
+
+    if (fembed != NULL && str_equ(fembed->path, tc(fcell->widget.embed->path)) == FALSE)
+    {
+        DSelect nsel = *sel;
+        str_upd(&fcell->widget.embed->path, tc(fembed->path));
+        i_rebuild(form, &nsel);
+        i_propedit_set(form, propedit, &nsel);
+        inspect_set(inspect, form);
+        i_need_save(form, TRUE);
+        changed = TRUE;
+    }
+
+    if (fembed != NULL)
+        fembed_destroy(&fembed);
+
+    arrpt_destroy(&forms, str_destroy, String);
+    return changed;
 }
 
 /*---------------------------------------------------------------------------*/

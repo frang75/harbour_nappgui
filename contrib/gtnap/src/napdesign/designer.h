@@ -10,11 +10,13 @@ void designer_inspect_update(Designer *app);
 
 void designer_inspect_select(Designer *app, const uint32_t row);
 
-void designer_clipboard_controls(Designer *app, const bool_t can_copy, const bool_t can_paste);
+void designer_clipboard_controls(Designer *app, const bool_t can_cut, const bool_t can_copy, const bool_t can_paste);
 
 void designer_undo_controls(Designer *app, const bool_t can_undo, const bool_t can_redo);
 
 void designer_undo_stack(Designer *app, const uint32_t size);
+
+void designer_change_embed(Designer *app, const DSelect *sel);
 
 void designer_promote_left(Designer *app, const DSelect *sel);
 

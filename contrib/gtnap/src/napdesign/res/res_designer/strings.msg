@@ -30,6 +30,7 @@ TEXT_NEW_HLINE      A new horizontal separator will be placed in cell '%s' (%d, 
 TEXT_NEW_VLINE      A new vertical separator will be placed in cell '%s' (%d, %d)
 TEXT_NEW_SUBLAYOUT  A new sublayout will be placed in cell '%s' (%d, %d)
 TEXT_NEW_EMBED      A new embedded layout will be placed in cell '%s' (%d, %d)
+TEXT_CHANGE_EMBED   Select the form embedded in cell '%s' (%d, %d)
 TEXT_NO_EMBED_FORMS There are no forms available to embed. The form must be saved in this folder and it can't contain the current form.
 TEXT_NEW_FORM       A new form will be created with this filename and properties
 TEXT_PROPS_FORM     Change the filename and forms properties
@@ -58,6 +59,7 @@ TEXT_IMAGE_PROPS    Imageview properties
 TEXT_TABLE_PROPS    Tableview properties
 TEXT_DATEVIEW_PROPS Dateview properties
 TEXT_PANEL_PROPS    Panel properties
+TEXT_EMBED_PROPS    Embedded layout properties
 TEXT_HLINE_PROPS    HorzLine properties
 TEXT_VLINE_PROPS    VertLine properties
 TEXT_LAYOUT         Layout
@@ -323,6 +325,7 @@ TIP_IMAGE_MHEIGHT   Imageview height.
 TIP_IMAGE_SCALE     Image scale mode (Aspect recommended).
 TIP_TABLE_MWIDTH    Tableview width.
 TIP_TABLE_MHEIGHT   Tableview height.
+TIP_EMBED_CHANGE    Change the embedded form.
 TIP_DATE_WDAY       First day of the week ('Locale' uses the operating system setting).
 TIP_COLUMN_TITLE    Column title.
 TIP_COLUMN_HALIGN   Column header alignment.

@@ -25,6 +25,7 @@
 #include <draw2d/color.h>
 #include <draw2d/image.h>
 #include <geom2d/s2d.h>
+#include <core/arrpt.h>
 #include <core/arrst.h>
 #include <core/dbind.h>
 #include <core/event.h>
@@ -36,6 +37,7 @@
 #include <sewer/ptr.h>
 
 typedef struct _propdata_t PropData;
+DeclPt(Cell);
 
 struct _propdata_t
 {
@@ -44,9 +46,13 @@ struct _propdata_t
     DSelect laysel;
     bool_t has_cell;
     bool_t has_layout;
+    bool_t locked;
     Designer *app;
     DForm *form;
     Panel *cell_panel;
+    ArrPt(Cell) *cell_drawers;
+    ArrPt(Cell) *layout_drawers;
+    Layout *layout_main_layout;
     Layout *layout_layout;
     Layout *column_layout;
     Layout *row_layout;
@@ -94,6 +100,7 @@ struct _propdata_t
     Label *label_image_icon;
     ImageView *view_image_icon;
     Button *button_image_icon;
+    Label *label_embed;
 };
 
 /*---------------------------------------------------------------------------*/
@@ -813,33 +820,96 @@ static void i_OnRowNotify(PropData *data, Event *e)
 
 /*---------------------------------------------------------------------------*/
 
+/* The content is wrapped in a single cell. Disabling this cell, the whole drawer is grayed */
+static Panel *i_drawer_panel(Layout *content_layout, ArrPt(Cell) *drawers)
+{
+    Panel *panel = panel_create();
+    Layout *layout = layout_create(1, 1);
+    layout_layout(layout, content_layout, 0, 0);
+    panel_layout(panel, layout);
+    arrpt_append(drawers, layout_cell(layout, 0, 0), Cell);
+    return panel;
+}
+
+/*---------------------------------------------------------------------------*/
+
+static void i_drawers_enabled(ArrPt(Cell) *drawers, const bool_t enabled)
+{
+    arrpt_foreach(cell, drawers, Cell)
+        cell_enabled(cell, enabled);
+    arrpt_end()
+}
+
+/*---------------------------------------------------------------------------*/
+
+static void i_OnChangeEmbed(PropData *data, Event *e)
+{
+    cassert_no_null(data);
+    cassert(data->has_cell == TRUE);
+    unref(e);
+    designer_change_embed(data->app, &data->cellsel);
+}
+
+/*---------------------------------------------------------------------------*/
+
+static Layout *i_embed_layout(PropData *data)
+{
+    Layout *layout = layout_create(3, 1);
+    Label *label1 = label_create();
+    Label *label2 = label_create();
+    Button *button = button_push();
+    cassert_no_null(data);
+    label_text(label1, gui_text(TEXT_FORM));
+    button_text(button, "...");
+    button_tooltip(button, gui_text(TIP_EMBED_CHANGE));
+    button_OnClick(button, listener(data, i_OnChangeEmbed, PropData));
+    button_hpadding(button, 20);
+    layout_label(layout, label1, 0, 0);
+    layout_label(layout, label2, 1, 0);
+    layout_button(layout, button, 2, 0);
+    layout_hmargin(layout, 0, i_LABEL_COLUMN_MARGIN);
+    layout_hexpand(layout, 1);
+    layout_halign(layout, 1, 0, ekJUSTIFY);
+    data->label_embed = label2;
+    return layout;
+}
+
+/*---------------------------------------------------------------------------*/
+
 static Layout *i_layout_layout(PropData *data, const real32_t mright)
 {
-    Layout *layout1 = layout_create(1, 4);
+    Layout *layout1 = layout_create(1, 5);
     Layout *layout2 = i_lprops_layout(data);
     Layout *layout3 = i_column_layout(data);
     Layout *layout4 = i_row_layout(data);
-    Panel *panel1 = panel_create();
-    Panel *panel2 = panel_create();
-    Panel *panel3 = panel_create();
+    Layout *layout5 = i_embed_layout(data);
+    Panel *panel1 = NULL;
+    Panel *panel2 = NULL;
+    Panel *panel3 = NULL;
     Panel *panel4 = NULL;
     Panel *panel5 = NULL;
     Panel *panel6 = NULL;
+    Panel *panel7 = NULL;
+    Panel *panel8 = NULL;
     cassert_no_null(data);
-    panel_layout(panel1, layout2);
-    panel_layout(panel2, layout3);
-    panel_layout(panel3, layout4);
+    panel1 = i_drawer_panel(layout2, data->layout_drawers);
+    panel2 = i_drawer_panel(layout3, data->layout_drawers);
+    panel3 = i_drawer_panel(layout4, data->layout_drawers);
+    panel7 = i_drawer_panel(layout5, data->cell_drawers);
     panel4 = designer_drawer(data->app, panel1, ekDRAWER_LAYOUT_PROPS);
     panel5 = designer_drawer(data->app, panel2, ekDRAWER_COLUMN_PROPS);
     panel6 = designer_drawer(data->app, panel3, ekDRAWER_ROW_PROPS);
-    layout_panel(layout1, panel4, 0, 0);
-    layout_panel(layout1, panel5, 0, 1);
-    layout_panel(layout1, panel6, 0, 2);
+    panel8 = designer_drawer(data->app, panel7, ekDRAWER_EMBED_PROPS);
+    layout_panel(layout1, panel8, 0, 0);
+    layout_panel(layout1, panel4, 0, 1);
+    layout_panel(layout1, panel5, 0, 2);
+    layout_panel(layout1, panel6, 0, 3);
     layout_margin4(layout1, 0, mright, 0, 0);
-    layout_vexpand(layout1, 3);
+    layout_vexpand(layout1, 4);
     layout_dbind(layout2, listener(data, i_OnLayoutNotify, PropData), FLayout);
     layout_dbind(layout3, listener(data, i_OnColumnNotify, PropData), FColumn);
     layout_dbind(layout4, listener(data, i_OnRowNotify, PropData), FRow);
+    data->layout_main_layout = layout1;
     data->layout_layout = layout2;
     data->column_layout = layout3;
     data->row_layout = layout4;
@@ -855,13 +925,14 @@ static Layout *i_empty_cell_layout(void)
 
 /*---------------------------------------------------------------------------*/
 
-static Layout *i_drawer_layout(Designer *app, Layout *content_layout, const drawer_t drawer)
+static Layout *i_drawer_layout(PropData *data, Layout *content_layout, const drawer_t drawer)
 {
-    Panel *panel = panel_create();
+    Panel *panel = NULL;
     Layout *layout = layout_create(1, 1);
     Panel *dpanel = NULL;
-    panel_layout(panel, content_layout);
-    dpanel = designer_drawer(app, panel, drawer);
+    cassert_no_null(data);
+    panel = i_drawer_panel(content_layout, data->cell_drawers);
+    dpanel = designer_drawer(data->app, panel, drawer);
     layout_panel(layout, dpanel, 0, 0);
     return layout;
 }
@@ -995,7 +1066,7 @@ static Layout *i_label_layout(PropData *data)
     cell_dbind(layout_cell(layout4, 4, 0), FLabel, uint32_t, bgcolor_dark);
     layout_dbind(layout1, listener(data, i_OnLabelNotify, PropData), FLabel);
     data->label_layout = layout1;
-    return i_drawer_layout(data->app, layout1, ekDRAWER_LABEL_PROPS);
+    return i_drawer_layout(data, layout1, ekDRAWER_LABEL_PROPS);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -1052,7 +1123,7 @@ static Layout *i_button_layout(PropData *data)
     cell_dbind(layout_cell(layout1, 1, 4), FButton, real32_t, vpadding);
     layout_dbind(layout1, listener(data, i_OnButtonNotify, PropData), FButton);
     data->button_layout = layout1;
-    return i_drawer_layout(data->app, layout1, ekDRAWER_BUTTON_PROPS);
+    return i_drawer_layout(data, layout1, ekDRAWER_BUTTON_PROPS);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -1084,7 +1155,7 @@ static Layout *i_check_layout(PropData *data)
     cell_dbind(layout_cell(layout1, 1, 0), FCheck, String *, text);
     layout_dbind(layout1, listener(data, i_OnCheckNotify, PropData), FCheck);
     data->check_layout = layout1;
-    return i_drawer_layout(data->app, layout1, ekDRAWER_CHECKBOX_PROPS);
+    return i_drawer_layout(data, layout1, ekDRAWER_CHECKBOX_PROPS);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -1116,7 +1187,7 @@ static Layout *i_radio_layout(PropData *data)
     cell_dbind(layout_cell(layout1, 1, 0), FRadio, String *, text);
     layout_dbind(layout1, listener(data, i_OnRadioNotify, PropData), FRadio);
     data->radio_layout = layout1;
-    return i_drawer_layout(data->app, layout1, ekDRAWER_RADIO_PROPS);
+    return i_drawer_layout(data, layout1, ekDRAWER_RADIO_PROPS);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -1296,7 +1367,7 @@ static Layout *i_tool_layout(PropData *data)
     data->view_tool_icon = view_icon;
     data->button_tool_icon = button_icon;
     data->tool_layout = layout1;
-    return i_drawer_layout(data->app, layout1, ekDRAWER_TOOL_PROPS);
+    return i_drawer_layout(data, layout1, ekDRAWER_TOOL_PROPS);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -1555,7 +1626,7 @@ static Layout *i_popup_layout(PropData *data)
     layout_dbind(layout1, NULL, FPopUp);
     data->popup_layout = layout1;
     data->popup_list = list;
-    return i_drawer_layout(data->app, layout1, ekDRAWER_POPUP_PROPS);
+    return i_drawer_layout(data, layout1, ekDRAWER_POPUP_PROPS);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -1614,7 +1685,7 @@ static Layout *i_edit_layout(PropData *data)
     cell_dbind(layout_cell(layout1, 1, 3), FEdit, bool_t, autosel);
     layout_dbind(layout1, listener(data, i_OnEditNotify, PropData), FEdit);
     data->edit_layout = layout1;
-    return i_drawer_layout(data->app, layout1, ekDRAWER_EDIT_PROPS);
+    return i_drawer_layout(data, layout1, ekDRAWER_EDIT_PROPS);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -1666,7 +1737,7 @@ static Layout *i_combo_layout(PropData *data)
     cell_dbind(layout_cell(layout1, 1, 3), FCombo, bool_t, autosel);
     layout_dbind(layout1, listener(data, i_OnComboNotify, PropData), FCombo);
     data->combo_layout = layout1;
-    return i_drawer_layout(data->app, layout1, ekDRAWER_COMBO_PROPS);
+    return i_drawer_layout(data, layout1, ekDRAWER_COMBO_PROPS);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -1705,7 +1776,7 @@ static Layout *i_tabs_layout(PropData *data)
     layout_dbind(layout1, listener(data, i_OnTabCtrlNotify, PropData), FTabs);
     data->tabs_layout = layout1;
     data->tabs_list = list;
-    return i_drawer_layout(data->app, layout1, ekDRAWER_TABS_PROPS);
+    return i_drawer_layout(data, layout1, ekDRAWER_TABS_PROPS);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -1750,7 +1821,7 @@ static Layout *i_listbox_layout(PropData *data)
     layout_dbind(layout1, listener(data, i_OnListBoxNotify, PropData), FListBox);
     data->listbox_layout = layout1;
     data->listbox_list = list;
-    return i_drawer_layout(data->app, layout1, ekDRAWER_LIST_PROPS);
+    return i_drawer_layout(data, layout1, ekDRAWER_LIST_PROPS);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -1781,7 +1852,7 @@ static Layout *i_slider_layout(PropData *data)
     cell_dbind(layout_cell(layout1, 1, 0), FSlider, real32_t, min_width);
     layout_dbind(layout1, listener(data, i_OnSliderNotify, PropData), FSlider);
     data->slider_layout = layout1;
-    return i_drawer_layout(data->app, layout1, ekDRAWER_HSLIDER_PROPS);
+    return i_drawer_layout(data, layout1, ekDRAWER_HSLIDER_PROPS);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -1812,7 +1883,7 @@ static Layout *i_vslider_layout(PropData *data)
     cell_dbind(layout_cell(layout1, 1, 0), FVSlider, real32_t, min_height);
     layout_dbind(layout1, listener(data, i_OnVSliderNotify, PropData), FVSlider);
     data->vslider_layout = layout1;
-    return i_drawer_layout(data->app, layout1, ekDRAWER_VSLIDER_PROPS);
+    return i_drawer_layout(data, layout1, ekDRAWER_VSLIDER_PROPS);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -1843,7 +1914,7 @@ static Layout *i_progress_layout(PropData *data)
     cell_dbind(layout_cell(layout1, 1, 0), FProgress, real32_t, min_width);
     layout_dbind(layout1, listener(data, i_OnProgressNotify, PropData), FProgress);
     data->progress_layout = layout1;
-    return i_drawer_layout(data->app, layout1, ekDRAWER_PROGRESS_PROPS);
+    return i_drawer_layout(data, layout1, ekDRAWER_PROGRESS_PROPS);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -1880,7 +1951,7 @@ static Layout *i_view_layout(PropData *data)
     cell_dbind(layout_cell(layout1, 1, 1), FView, real32_t, min_height);
     layout_dbind(layout1, listener(data, i_OnViewNotify, PropData), FView);
     data->view_layout = layout1;
-    return i_drawer_layout(data->app, layout1, ekDRAWER_VIEW_PROPS);
+    return i_drawer_layout(data, layout1, ekDRAWER_VIEW_PROPS);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -1917,7 +1988,7 @@ static Layout *i_sview_layout(PropData *data)
     cell_dbind(layout_cell(layout1, 1, 1), FSView, real32_t, min_height);
     layout_dbind(layout1, listener(data, i_OnSViewNotify, PropData), FSView);
     data->sview_layout = layout1;
-    return i_drawer_layout(data->app, layout1, ekDRAWER_SVIEW_PROPS);
+    return i_drawer_layout(data, layout1, ekDRAWER_SVIEW_PROPS);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -1960,7 +2031,7 @@ static Layout *i_text_layout(PropData *data)
     cell_dbind(layout_cell(layout1, 1, 2), FText, bool_t, read_only);
     layout_dbind(layout1, listener(data, i_OnTextNotify, PropData), FText);
     data->text_layout = layout1;
-    return i_drawer_layout(data->app, layout1, ekDRAWER_TEXT_PROPS);
+    return i_drawer_layout(data, layout1, ekDRAWER_TEXT_PROPS);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -2016,7 +2087,7 @@ static Layout *i_image_layout(PropData *data)
     data->view_image_icon = view_icon;
     data->button_image_icon = button_icon;
     data->image_layout = layout1;
-    return i_drawer_layout(data->app, layout1, ekDRAWER_IMAGE_PROPS);
+    return i_drawer_layout(data, layout1, ekDRAWER_IMAGE_PROPS);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -2274,13 +2345,13 @@ static Layout *i_table_layout(PropData *data)
     Layout *layout1 = layout_create(1, 3);
     Layout *layout2 = i_table_frame_layout(data);
     Layout *layout3 = i_table_column_layout();
-    Panel *panel1 = panel_create();
-    Panel *panel2 = panel_create();
+    Panel *panel1 = NULL;
+    Panel *panel2 = NULL;
     Panel *panel3 = NULL;
     Panel *panel4 = NULL;
     cassert_no_null(data);
-    panel_layout(panel1, layout2);
-    panel_layout(panel2, layout3);
+    panel1 = i_drawer_panel(layout2, data->cell_drawers);
+    panel2 = i_drawer_panel(layout3, data->cell_drawers);
     panel3 = designer_drawer(data->app, panel1, ekDRAWER_TABLE_FRAME_PROPS);
     panel4 = designer_drawer(data->app, panel2, ekDRAWER_TABLE_COLS_PROPS);
     layout_panel(layout1, panel3, 0, 0);
@@ -2331,7 +2402,7 @@ static Layout *i_date_layout(PropData *data)
     cell_dbind(layout_cell(layout1, 1, 1), FDate, FFont, font);
     layout_dbind(layout1, listener(data, i_OnDateNotify, PropData), FDate);
     data->date_layout = layout1;
-    return i_drawer_layout(data->app, layout1, ekDRAWER_DATEVIEW_PROPS);
+    return i_drawer_layout(data, layout1, ekDRAWER_DATEVIEW_PROPS);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -2375,7 +2446,7 @@ static Layout *i_panel_layout(PropData *data)
     cell_dbind(layout_cell(layout1, 1, 2), FPanel, bool_t, autosize);
     layout_dbind(layout1, listener(data, i_OnPanelNotify, PropData), FPanel);
     data->panell_layout = layout1;
-    return i_drawer_layout(data->app, layout1, ekDRAWER_PANEL_PROPS);
+    return i_drawer_layout(data, layout1, ekDRAWER_PANEL_PROPS);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -2406,7 +2477,7 @@ static Layout *i_hline_layout(PropData *data)
     cell_dbind(layout_cell(layout1, 1, 0), FHline, real32_t, length);
     layout_dbind(layout1, listener(data, i_OnHLineNotify, PropData), FHline);
     data->hline_layout = layout1;
-    return i_drawer_layout(data->app, layout1, ekDRAWER_HLINE_PROPS);
+    return i_drawer_layout(data, layout1, ekDRAWER_HLINE_PROPS);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -2437,7 +2508,7 @@ static Layout *i_vline_layout(PropData *data)
     cell_dbind(layout_cell(layout1, 1, 0), FVline, real32_t, length);
     layout_dbind(layout1, listener(data, i_OnVLineNotify, PropData), FVline);
     data->vline_layout = layout1;
-    return i_drawer_layout(data->app, layout1, ekDRAWER_VLINE_PROPS);
+    return i_drawer_layout(data, layout1, ekDRAWER_VLINE_PROPS);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -2519,7 +2590,7 @@ static void i_OnCellNotify(PropData *data, Event *e)
 static void i_update_cell_name(PropData *data, const FCell *fcell)
 {
     cassert_no_null(data);
-    if (dform_cell_name_dup(data->form, fcell) == TRUE)
+    if (data->locked == FALSE && dform_cell_name_dup(data->form, fcell) == TRUE)
     {
         edit_color(data->cell_name_edit, dform_dup_color());
         edit_tooltip(data->cell_name_edit, gui_text(TIP_CELL_DUPLICATED));
@@ -2570,7 +2641,6 @@ static void i_OnCellNameChange(PropData *data, Event *e)
 
 static Panel *i_cell_props_panel(PropData *data)
 {
-    Panel *panel = panel_create();
     Layout *layout1 = layout_create(2, 10);
     Layout *layout2 = i_value_updown_layout(gui_text(TIP_TOP_PADDING));
     Layout *layout3 = i_value_updown_layout(gui_text(TIP_LEFT_PADDING));
@@ -2654,13 +2724,12 @@ static Panel *i_cell_props_panel(PropData *data)
     cell_dbind(layout_cell(layout1, 1, 7), FCell, real32_t, padding_bottom);
     cell_dbind(layout_cell(layout1, 1, 8), FCell, real32_t, padding_right);
     layout_dbind(layout1, listener(data, i_OnCellNotify, PropData), FCell);
-    panel_layout(panel, layout1);
     data->cell_layout = layout1;
     data->tabstop_cell = layout_cell(layout7, 0, 0);
     data->cell_name_edit = edit;
     edit_OnFilter(edit, listener(data, i_OnCellNameFilter, PropData));
     edit_OnChange(edit, listener(data, i_OnCellNameChange, PropData));
-    return panel;
+    return i_drawer_panel(layout1, data->cell_drawers);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -2688,6 +2757,8 @@ static PropData *i_data(Designer *app, Panel *inspect)
     PropData *data = heap_new0(PropData);
     data->app = app;
     data->inspect = inspect;
+    data->cell_drawers = arrpt_create(Cell);
+    data->layout_drawers = arrpt_create(Cell);
     return data;
 }
 
@@ -2695,6 +2766,10 @@ static PropData *i_data(Designer *app, Panel *inspect)
 
 static void i_destroy_data(PropData **data)
 {
+    cassert_no_null(data);
+    cassert_no_null(*data);
+    arrpt_destroy(&(*data)->cell_drawers, NULL, Cell);
+    arrpt_destroy(&(*data)->layout_drawers, NULL, Cell);
     heap_delete(data, PropData);
 }
 
@@ -2734,11 +2809,23 @@ static void i_update_header_list(ArrSt(FHeader) *headers, ListBox *list, Layout 
 
 /*---------------------------------------------------------------------------*/
 
-void propedit_set(Panel *panel, DForm *form, const DSelect *cellsel, const DSelect *laysel)
+static void i_show_layout_drawers(PropData *data, const bool_t show_embed, const bool_t show_layout)
+{
+    cassert_no_null(data);
+    layout_show_row(data->layout_main_layout, 0, show_embed);
+    layout_show_row(data->layout_main_layout, 1, show_layout);
+    layout_show_row(data->layout_main_layout, 2, show_layout);
+    layout_show_row(data->layout_main_layout, 3, show_layout);
+}
+
+/*---------------------------------------------------------------------------*/
+
+void propedit_set(Panel *panel, DForm *form, const DSelect *cellsel, const DSelect *laysel, const bool_t locked)
 {
     PropData *data = panel_get_data(panel, PropData);
     cassert_no_null(data);
     data->form = form;
+    data->locked = locked;
 
     if (cellsel != NULL)
     {
@@ -2792,7 +2879,7 @@ void propedit_set(Panel *panel, DForm *form, const DSelect *cellsel, const DSele
     if (cellsel == NULL && laysel == NULL)
     {
         panel_visible_layout(panel, 0);
-        designer_clipboard_controls(data->app, FALSE, FALSE);
+        designer_clipboard_controls(data->app, FALSE, FALSE, FALSE);
     }
     else
     {
@@ -2823,8 +2910,10 @@ void propedit_set(Panel *panel, DForm *form, const DSelect *cellsel, const DSele
         /* Main layout */
         if (cellsel == NULL)
         {
+            i_drawers_enabled(data->layout_drawers, TRUE);
+            i_show_layout_drawers(data, FALSE, TRUE);
             panel_visible_layout(data->cell_panel, 1);
-            designer_clipboard_controls(data->app, TRUE, FALSE);
+            designer_clipboard_controls(data->app, FALSE, TRUE, FALSE);
             panel_update(data->cell_panel);
         }
         /* Widget or sublayout */
@@ -2842,6 +2931,10 @@ void propedit_set(Panel *panel, DForm *form, const DSelect *cellsel, const DSele
 
             cell_enabled(data->tabstop_cell, flayout_allow_tabstop(cell->type));
 
+            /* The content of an embedded layout can only be edited in its own form */
+            i_drawers_enabled(data->cell_drawers, !locked);
+            i_drawers_enabled(data->layout_drawers, (bool_t)(!locked && cell->type != ekCELL_TYPE_EMBED));
+
             if (cell->type == ekCELL_TYPE_EMPTY)
             {
                 panel_visible_layout(data->cell_panel, 0);
@@ -2850,6 +2943,7 @@ void propedit_set(Panel *panel, DForm *form, const DSelect *cellsel, const DSele
             {
                 cassert(laysel != NULL);
                 cassert(laysel->flayout == cell->widget.layout);
+                i_show_layout_drawers(data, FALSE, TRUE);
                 panel_visible_layout(data->cell_panel, 1);
             }
             else if (cell->type == ekCELL_TYPE_LABEL)
@@ -2970,8 +3064,9 @@ void propedit_set(Panel *panel, DForm *form, const DSelect *cellsel, const DSele
             }
             else if (cell->type == ekCELL_TYPE_EMBED)
             {
-                /* TODO: Embedded layout properties */
-                panel_visible_layout(data->cell_panel, 0);
+                label_text(data->label_embed, tc(cell->widget.embed->path));
+                i_show_layout_drawers(data, TRUE, (bool_t)(laysel != NULL));
+                panel_visible_layout(data->cell_panel, 1);
             }
             else
             {
@@ -2980,9 +3075,9 @@ void propedit_set(Panel *panel, DForm *form, const DSelect *cellsel, const DSele
             }
 
             if (cell->type == ekCELL_TYPE_EMPTY)
-                designer_clipboard_controls(data->app, FALSE, TRUE);
+                designer_clipboard_controls(data->app, FALSE, FALSE, !locked);
             else
-                designer_clipboard_controls(data->app, TRUE, FALSE);
+                designer_clipboard_controls(data->app, !locked, TRUE, FALSE);
 
             panel_update(data->cell_panel);
         }

@@ -316,7 +316,7 @@ static bool_t i_open_form(Designer *app, const uint32_t index, const bool_t user
     {
         /* No form (or unreadable): Blank canvas, inspector and property editor */
         inspect_set(app->inspect, NULL);
-        propedit_set(app->propedit, NULL, NULL, NULL);
+        propedit_set(app->propedit, NULL, NULL, NULL, FALSE);
         designer_undo_controls(app, FALSE, FALSE);
     }
 
@@ -1106,6 +1106,7 @@ static bool_t i_is_widget_drawer(const drawer_t drawer)
     case ekDRAWER_PANEL_PROPS:
     case ekDRAWER_HLINE_PROPS:
     case ekDRAWER_VLINE_PROPS:
+    case ekDRAWER_EMBED_PROPS:
         return FALSE;
     default:
         cassert_default(drawer);
@@ -2155,6 +2156,7 @@ static Designer *i_app(void)
     i_add_drawer(app->wdrawers, ekDRAWER_TABLE_COLS_PROPS, TEXT_COLUMN_PROPS);
     i_add_drawer(app->wdrawers, ekDRAWER_PANEL_PROPS, TEXT_PANEL_PROPS);
     i_add_drawer(app->wdrawers, ekDRAWER_DATEVIEW_PROPS, TEXT_DATEVIEW_PROPS);
+    i_add_drawer(app->wdrawers, ekDRAWER_EMBED_PROPS, TEXT_EMBED_PROPS);
     i_add_widget(app->bwidgets, ekWIDGET_SELECT, TEXT_SELECT, CURSOR_PNG, ekDRAWER_WIDGET_SELECT);
     i_add_widget(app->bwidgets, ekWIDGET_VERT_LAYOUT, TEXT_VERT_LAYOUT, VLAYOUT_PNG, ekDRAWER_WIDGET_LAYOUTS);
     i_add_widget(app->bwidgets, ekWIDGET_HORZ_LAYOUT, TEXT_HORZ_LAYOUT, HLAYOUT_PNG, ekDRAWER_WIDGET_LAYOUTS);
@@ -2198,7 +2200,7 @@ static Designer *i_create(void)
     window_title(app->window, gui_text(TEXT_APP_TITLE));
     window_OnClose(app->window, listener(app, i_OnWindowClose, Designer));
     i_apply_config(app);
-    designer_clipboard_controls(app, FALSE, FALSE);
+    designer_clipboard_controls(app, FALSE, FALSE, FALSE);
     window_show(app->window);
     osapp_menubar(app->menu, app->window);
     i_init_forms(app, tc(app->config.folder_path));
@@ -2290,14 +2292,14 @@ static bool_t i_has_clipboard(Designer *app)
 
 /*---------------------------------------------------------------------------*/
 
-void designer_clipboard_controls(Designer *app, const bool_t can_copy, const bool_t can_paste)
+void designer_clipboard_controls(Designer *app, const bool_t can_cut, const bool_t can_copy, const bool_t can_paste)
 {
     bool_t paste = can_paste && i_has_clipboard(app);
     cassert_no_null(app);
-    menuitem_enabled(app->cut_item, can_copy);
+    menuitem_enabled(app->cut_item, can_cut);
     menuitem_enabled(app->copy_item, can_copy);
     menuitem_enabled(app->paste_item, paste);
-    cell_enabled(app->cut_cell, can_copy);
+    cell_enabled(app->cut_cell, can_cut);
     cell_enabled(app->copy_cell, can_copy);
     cell_enabled(app->paste_cell, paste);
 }
@@ -2337,6 +2339,19 @@ void designer_undo_stack(Designer *app, const uint32_t size)
 
     label_text(app->undo_label, tc(str));
     str_destroy(&str);
+}
+
+/*---------------------------------------------------------------------------*/
+
+void designer_change_embed(Designer *app, const DSelect *sel)
+{
+    cassert_no_null(app);
+    if (app->config.sel_form != UINT32_MAX)
+    {
+        DForm *form = arrpt_get(app->forms, app->config.sel_form, DForm);
+        if (dform_OnChangeEmbed(form, app->window, app->inspect, app->propedit, app->default_font, sel) == TRUE)
+            view_update(app->canvas);
+    }
 }
 
 /*---------------------------------------------------------------------------*/

@@ -1694,7 +1694,7 @@ static void i_OnEmbedSelect(DialogData *data, Event *e)
 
 /*---------------------------------------------------------------------------*/
 
-FEmbed *dialog_embed_layout(Window *parent, const Font *font, const DSelect *sel, const ArrPt(String) *forms)
+FEmbed *dialog_embed_layout(Window *parent, const Font *font, const DSelect *sel, const ArrPt(String) *forms, const char_t *current)
 {
     DialogData data = i_dialog_data();
     FEmbed *fembed = NULL;
@@ -1706,19 +1706,21 @@ FEmbed *dialog_embed_layout(Window *parent, const Font *font, const DSelect *sel
         Layout *layout = layout_create(2, 1);
         Label *label = label_create();
         PopUp *popup = popup_create();
-        String *caption = str_printf(gui_text(TEXT_NEW_EMBED), i_cell_name(sel), sel->col, sel->row);
+        String *caption = str_printf(gui_text(current == NULL ? TEXT_NEW_EMBED : TEXT_CHANGE_EMBED), i_cell_name(sel), sel->col, sel->row);
         uint32_t ret = 0;
         label_text(label, gui_text(TEXT_FORM));
+        data.selected = 0;
         arrpt_foreach_const(form, forms, String)
             popup_add_elem(popup, tc(form), NULL);
+            if (current != NULL && str_equ(form, current) == TRUE)
+                data.selected = form_i;
         arrpt_end()
-        popup_selected(popup, 0);
+        popup_selected(popup, data.selected);
         popup_OnSelect(popup, listener(&data, i_OnEmbedSelect, DialogData));
         layout_label(layout, label, 0, 0);
         layout_popup(layout, popup, 1, 0);
         layout_hmargin(layout, 0, i_LABEL_MARGIN);
         layout_hexpand(layout, 1);
-        data.selected = 0;
         ret = i_modal_launch(parent, &data, layout, font, ELAYOUT_PNG, TEXT_EMBED_LAYOUT, tc(caption), ekDBUT_OK_CANCEL_DEF_OK);
 
         if (ret == BUTTON_OK || ret == ekGUI_CLOSE_INTRO)
