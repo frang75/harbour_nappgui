@@ -38,6 +38,7 @@ typedef struct _fwidget_t FWidget;
 typedef struct _fcell_t FCell;
 typedef struct _flayout_t FLayout;
 typedef struct _fembed_t FEmbed;
+typedef struct _fembeds_t FEmbeds;
 typedef struct _fform_t FForm;
 
 /* Don't change the order. Add new values to end */

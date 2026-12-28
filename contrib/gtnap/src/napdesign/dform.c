@@ -435,7 +435,7 @@ void dform_compose(DForm *form)
         cassert(form->window == NULL);
         cassert(form->dlayout == NULL);
         form->dlayout = dlayout_from_flayout(form->fform->layout, resource_path, colors);
-        form->glayout = flayout_to_gui(form->fform->layout, resource_path, i_EMPTY_CELL_WIDTH, i_EMPTY_CELL_HEIGHT);
+        form->glayout = flayout_to_gui(form->fform->layout, NULL, resource_path, i_EMPTY_CELL_WIDTH, i_EMPTY_CELL_HEIGHT);
         panel_layout(panel, form->glayout);
         form->window = window_create(ekWINDOW_TITLE | ekWINDOW_CLOSE);
         window_panel(form->window, panel);
@@ -1045,7 +1045,7 @@ static void i_new_vline(FVline *fvline, const DSelect *sel)
 static void i_new_sublayout(FLayout *fsublayout, const DSelect *sel, const char_t *folder_path, const DColors *colors)
 {
     DLayout *dsublayout = dlayout_from_flayout(fsublayout, folder_path, colors);
-    Layout *gsublayout = flayout_to_gui(fsublayout, folder_path, i_EMPTY_CELL_WIDTH, i_EMPTY_CELL_HEIGHT);
+    Layout *gsublayout = flayout_to_gui(fsublayout, NULL, folder_path, i_EMPTY_CELL_WIDTH, i_EMPTY_CELL_HEIGHT);
     cassert_no_null(sel);
     dlayout_add_layout(sel->dlayout, dsublayout, sel->col, sel->row);
     flayout_add_layout(sel->flayout, fsublayout, sel->col, sel->row);
@@ -3296,7 +3296,7 @@ void dform_simulate_resizable(DForm *form, const char_t *form_name, Window *wind
     cassert_no_null(form);
     cassert_no_null(form->fform);
     resource_path = designer_folder_path(form->app);
-    layout = flayout_to_gui(form->fform->layout, resource_path, i_EMPTY_CELL_WIDTH, i_EMPTY_CELL_HEIGHT);
+    layout = flayout_to_gui(form->fform->layout, NULL, resource_path, i_EMPTY_CELL_WIDTH, i_EMPTY_CELL_HEIGHT);
     panel_layout(panel, layout);
     window_panel(rwindow, panel);
     i_center_window(window, rwindow);

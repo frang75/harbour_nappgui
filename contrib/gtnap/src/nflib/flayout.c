@@ -27,6 +27,7 @@
 #include "fhline.h"
 #include "fvline.h"
 #include "fembed.h"
+#include "fembeds.h"
 #include <gui/gui.h>
 #include <gui/cell.h>
 #include <gui/layout.h>
@@ -1911,7 +1912,7 @@ void flayout_cell_synchro(const FLayout *layout, Layout *glayout, const uint32_t
 
 /*---------------------------------------------------------------------------*/
 
-Layout *flayout_to_gui(const FLayout *layout, const char_t *resource_path, const real32_t empty_width, const real32_t empty_height)
+Layout *flayout_to_gui(const FLayout *layout, const FEmbeds *embeds, const char_t *resource_path, const real32_t empty_width, const real32_t empty_height)
 {
     uint32_t ncols = 0, nrows = 0;
     Layout *glayout = NULL;
@@ -2135,8 +2136,24 @@ Layout *flayout_to_gui(const FLayout *layout, const char_t *resource_path, const
 
                 case ekCELL_TYPE_LAYOUT:
                 {
-                    Layout *gsublayout = flayout_to_gui(cells->widget.layout, resource_path, empty_width, empty_height);
+                    Layout *gsublayout = flayout_to_gui(cells->widget.layout, embeds, resource_path, empty_width, empty_height);
                     layout_layout(glayout, gsublayout, i, j);
+                    break;
+                }
+
+                case ekCELL_TYPE_EMBED:
+                {
+                    const FLayout *sublayout = fembeds_layout(embeds, tc(cells->widget.embed->path));
+                    if (sublayout != NULL)
+                    {
+                        Layout *gsublayout = flayout_to_gui(sublayout, embeds, resource_path, empty_width, empty_height);
+                        layout_layout(glayout, gsublayout, i, j);
+                    }
+                    else
+                    {
+                        Cell *gcell = layout_cell(glayout, i, j);
+                        cell_force_size(gcell, empty_width, empty_height);
+                    }
                     break;
                 }
 

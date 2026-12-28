@@ -92,7 +92,7 @@ Window *nform_window(const NForm *form, const uint32_t flags, const char_t *reso
     Window *window = NULL;
     cassert_no_null(form);
     cassert_no_null(form->fform);
-    layout = flayout_to_gui(form->fform->layout, resource_path, 40.f, 20.f);
+    layout = flayout_to_gui(form->fform->layout, NULL, resource_path, 40.f, 20.f);
     panel = panel_create();
     window = window_create(flags);
     panel_layout(panel, layout);
@@ -731,7 +731,7 @@ bool_t nform_change_embedded_panel(const NForm *form, const NForm *panel_form, c
     cassert_no_null(panel_form->fform);
 
     {
-        Layout *layout = flayout_to_gui(panel_form->fform->layout, panel_resource_path, 40.f, 20.f);
+        Layout *layout = flayout_to_gui(panel_form->fform->layout, NULL, panel_resource_path, 40.f, 20.f);
         panel = panel_create();
         panel_layout(panel, layout);
         cast(panel_form, NForm)->glayout = layout;
