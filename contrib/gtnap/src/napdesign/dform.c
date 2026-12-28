@@ -2476,6 +2476,8 @@ static void i_select_promoted(ArrSt(DSelect) *path, const FLayout *top_layout, D
     else
     {
         last->elem = ekLAYELEM_LAYOUT;
+        last->col = 0;
+        last->row = 0;
     }
 
     cassert_no_null(sel);
@@ -2675,8 +2677,13 @@ bool_t dform_OnReduceLayout(DForm *form, const DSelect *sel, Panel *inspect, Pan
 
     i_path_at_mouse(form->dlayout, form->fform->layout, form->embeds, form->glayout, rect.pos.x + rect.size.width / 2, rect.pos.y + rect.size.height / 2, form->sel_path, &form->sel);
     nsel = i_path_truncate(form->sel_path, flayout);
+    /* The step can be a margin, without a valid column or row */
     if (is_cell == FALSE)
+    {
         nsel->elem = ekLAYELEM_LAYOUT;
+        nsel->col = 0;
+        nsel->row = 0;
+    }
 
     form->sel = *nsel;
     inspect_set(inspect, form);
