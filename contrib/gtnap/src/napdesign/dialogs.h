@@ -75,3 +75,5 @@ FLayout *dialog_vertical_layout(Window *parent, const Font *font, const DSelect 
 FLayout *dialog_horizontal_layout(Window *parent, const Font *font, const DSelect *sel);
 
 FLayout *dialog_grid_layout(Window *parent, const Font *font, const DSelect *sel);
+
+FEmbed *dialog_embed_layout(Window *parent, const Font *font, const DSelect *sel, const ArrPt(String) *forms);

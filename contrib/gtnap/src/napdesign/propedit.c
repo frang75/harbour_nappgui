@@ -2968,6 +2968,11 @@ void propedit_set(Panel *panel, DForm *form, const DSelect *cellsel, const DSele
                 layout_dbind_obj(data->vline_layout, cell->widget.vline, FVline);
                 panel_visible_layout(data->cell_panel, 23);
             }
+            else if (cell->type == ekCELL_TYPE_EMBED)
+            {
+                /* TODO: Embedded layout properties */
+                panel_visible_layout(data->cell_panel, 0);
+            }
             else
             {
                 cassert(FALSE);

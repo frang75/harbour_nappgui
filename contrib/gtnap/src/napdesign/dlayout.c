@@ -1922,6 +1922,33 @@ static void i_draw_layout(const DLayout *dlayout, const FLayout *flayout, const 
                 break;
             }
 
+            /* TODO: Draw the embedded layout content */
+            case ekCELL_TYPE_EMBED:
+            {
+                const char_t *text = tc(fcell->widget.embed->path);
+                real32_t x = dcell->content_rect.pos.x;
+                real32_t y = dcell->content_rect.pos.y;
+                real32_t width = dcell->content_rect.size.width;
+                real32_t height = dcell->content_rect.size.height;
+                real32_t twidth, theight;
+                draw_line_color(ctx, wcolor);
+                draw_fill_color(ctx, colors->back);
+                draw_line_width(ctx, 2);
+                draw_rect(ctx, ekFILLSK, x, y, width, height);
+                draw_line_width(ctx, 1);
+                draw_line_color(ctx, colors->main);
+                draw_font(ctx, default_font);
+                draw_text_color(ctx, wcolor);
+                font_extents(default_font, text, -1.f, &twidth, &theight);
+                draw_text_width(ctx, width);
+                draw_text_halign(ctx, ekCENTER);
+                draw_text_trim(ctx, ekELLIPEND);
+                drawctrl_text(ctx, text, (int32_t)x, (int32_t)(y + (height - theight) / 2.f), ekCTRL_STATE_NORMAL);
+                draw_text_width(ctx, -1);
+                draw_text_halign(ctx, ekLEFT);
+                break;
+            }
+
             default:
                 cassert_default(fcell->type);
             }

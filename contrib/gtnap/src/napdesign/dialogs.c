@@ -27,6 +27,7 @@
 #include <nflib/fsview.h>
 #include <nflib/fhline.h>
 #include <nflib/fvline.h>
+#include <nflib/fembed.h>
 #include <gui/button.h>
 #include <gui/cell.h>
 #include <gui/comwin.h>
@@ -41,6 +42,7 @@
 #include <gui/window.h>
 #include <draw2d/image.h>
 #include <geom2d/s2d.h>
+#include <core/arrpt.h>
 #include <core/dbind.h>
 #include <core/event.h>
 #include <core/strings.h>
@@ -83,6 +85,7 @@ struct _dialogdata_t
     Button *toolbutton;
     Window *window;
     Edit *edit;
+    uint32_t selected;
 };
 
 #define BUTTON_OK 1000
@@ -1680,3 +1683,59 @@ FLayout *dialog_grid_layout(Window *parent, const Font *font, const DSelect *sel
     return i_dialog_new_layout(parent, font, sel, i_grid_layout(), GLAYOUT_PNG, TEXT_GRID_LAYOUT, &diag);
 }
 
+/*---------------------------------------------------------------------------*/
+
+static void i_OnEmbedSelect(DialogData *data, Event *e)
+{
+    const EvButton *p = event_params(e, EvButton);
+    cassert_no_null(data);
+    data->selected = p->index;
+}
+
+/*---------------------------------------------------------------------------*/
+
+FEmbed *dialog_embed_layout(Window *parent, const Font *font, const DSelect *sel, const ArrPt(String) *forms)
+{
+    DialogData data = i_dialog_data();
+    FEmbed *fembed = NULL;
+    cassert_no_null(sel);
+    cassert_no_null(sel->flayout);
+
+    if (arrpt_size(forms, String) > 0)
+    {
+        Layout *layout = layout_create(2, 1);
+        Label *label = label_create();
+        PopUp *popup = popup_create();
+        String *caption = str_printf(gui_text(TEXT_NEW_EMBED), i_cell_name(sel), sel->col, sel->row);
+        uint32_t ret = 0;
+        label_text(label, gui_text(TEXT_FORM));
+        arrpt_foreach_const(form, forms, String)
+            popup_add_elem(popup, tc(form), NULL);
+        arrpt_end()
+        popup_selected(popup, 0);
+        popup_OnSelect(popup, listener(&data, i_OnEmbedSelect, DialogData));
+        layout_label(layout, label, 0, 0);
+        layout_popup(layout, popup, 1, 0);
+        layout_hmargin(layout, 0, i_LABEL_MARGIN);
+        layout_hexpand(layout, 1);
+        data.selected = 0;
+        ret = i_modal_launch(parent, &data, layout, font, ELAYOUT_PNG, TEXT_EMBED_LAYOUT, tc(caption), ekDBUT_OK_CANCEL_DEF_OK);
+
+        if (ret == BUTTON_OK || ret == ekGUI_CLOSE_INTRO)
+        {
+            const String *form = arrpt_get_const(forms, data.selected, String);
+            fembed = fembed_create();
+            str_upd(&fembed->path, tc(form));
+        }
+
+        str_destroy(&caption);
+    }
+    else
+    {
+        Layout *layout = layout_create(1, 1);
+        i_modal_launch(parent, &data, layout, font, ERROR24_PNG, TEXT_EMBED_LAYOUT, gui_text(TEXT_NO_EMBED_FORMS), ekDBUT_ONLY_OK);
+    }
+
+    i_remove_dialog_data(&data);
+    return fembed;
+}

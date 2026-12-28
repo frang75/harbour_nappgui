@@ -32,6 +32,8 @@
 #include <nflib/fsview.h>
 #include <nflib/fhline.h>
 #include <nflib/fvline.h>
+#include <nflib/fembed.h>
+#include <nflib/fembeds.h>
 #include <gui/guicontrol.h>
 #include <gui/button.h>
 #include <gui/edit.h>
@@ -58,6 +60,7 @@
 #include <draw2d/image.h>
 #include <geom2d/v2d.h>
 #include <geom2d/s2d.h>
+#include <core/arrpt.h>
 #include <core/arrst.h>
 #include <core/dbind.h>
 #include <core/heap.h>
@@ -88,6 +91,7 @@ struct _dform_t
 {
     Designer *app;
     FForm *fform;
+    FEmbeds *embeds;
     DLayout *dlayout;
     Layout *glayout;
     Window *window;
@@ -167,6 +171,8 @@ static const char_t *i_name_prefix(const celltype_t type)
         return "vline";
     case ekCELL_TYPE_LAYOUT:
         return "layout";
+    case ekCELL_TYPE_EMBED:
+        return "embed";
     case ekCELL_TYPE_EMPTY:
         return i_EMPTY_NAME;
     default:
@@ -394,6 +400,7 @@ void dform_destroy(DForm **form)
     cassert_no_null(form);
     cassert_no_null(*form);
     fform_destroy(&(*form)->fform);
+    ptr_destopt(fembeds_destroy, &(*form)->embeds, FEmbeds);
     arrst_destroy(&(*form)->undo_stack, i_remove_undo_frame, UndoFrame);
     arrst_destroy(&(*form)->temp_path, NULL, DSelect);
     arrst_destroy(&(*form)->sel_path, NULL, DSelect);
@@ -423,6 +430,15 @@ void dform_write(Stream *stm, DForm *form)
 
 /*---------------------------------------------------------------------------*/
 
+static void i_read_embeds(DForm *form)
+{
+    cassert_no_null(form);
+    ptr_destopt(fembeds_destroy, &form->embeds, FEmbeds);
+    form->embeds = fembeds_read(form->fform, designer_folder_path(form->app), NULL);
+}
+
+/*---------------------------------------------------------------------------*/
+
 void dform_compose(DForm *form)
 {
     cassert_no_null(form);
@@ -434,8 +450,9 @@ void dform_compose(DForm *form)
         cassert_no_null(form->fform);
         cassert(form->window == NULL);
         cassert(form->dlayout == NULL);
+        i_read_embeds(form);
         form->dlayout = dlayout_from_flayout(form->fform->layout, resource_path, colors);
-        form->glayout = flayout_to_gui(form->fform->layout, NULL, resource_path, i_EMPTY_CELL_WIDTH, i_EMPTY_CELL_HEIGHT);
+        form->glayout = flayout_to_gui(form->fform->layout, form->embeds, resource_path, i_EMPTY_CELL_WIDTH, i_EMPTY_CELL_HEIGHT);
         panel_layout(panel, form->glayout);
         form->window = window_create(ekWINDOW_TITLE | ekWINDOW_CLOSE);
         window_panel(form->window, panel);
@@ -465,6 +482,15 @@ const char_t *dform_get_description(const DForm *form)
     cassert_no_null(form);
     cassert_no_null(form->fform);
     return tc(form->fform->description);
+}
+
+/*---------------------------------------------------------------------------*/
+
+void dform_embed_paths(const DForm *form, ArrPt(String) *paths)
+{
+    cassert_no_null(form);
+    cassert_no_null(form->fform);
+    flayout_embed_paths(form->fform->layout, paths);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -1042,14 +1068,36 @@ static void i_new_vline(FVline *fvline, const DSelect *sel)
 
 /*---------------------------------------------------------------------------*/
 
-static void i_new_sublayout(FLayout *fsublayout, const DSelect *sel, const char_t *folder_path, const DColors *colors)
+static void i_new_sublayout(DForm *form, FLayout *fsublayout, const DSelect *sel, const char_t *folder_path, const DColors *colors)
 {
     DLayout *dsublayout = dlayout_from_flayout(fsublayout, folder_path, colors);
-    Layout *gsublayout = flayout_to_gui(fsublayout, NULL, folder_path, i_EMPTY_CELL_WIDTH, i_EMPTY_CELL_HEIGHT);
+    Layout *gsublayout = NULL;
+    cassert_no_null(form);
     cassert_no_null(sel);
     dlayout_add_layout(sel->dlayout, dsublayout, sel->col, sel->row);
     flayout_add_layout(sel->flayout, fsublayout, sel->col, sel->row);
+    i_read_embeds(form);
+    gsublayout = flayout_to_gui(fsublayout, form->embeds, folder_path, i_EMPTY_CELL_WIDTH, i_EMPTY_CELL_HEIGHT);
     layout_layout(sel->glayout, gsublayout, sel->col, sel->row);
+}
+
+/*---------------------------------------------------------------------------*/
+
+static void i_new_embed(DForm *form, FEmbed *fembed, const DSelect *sel, const char_t *folder_path)
+{
+    const FLayout *flayout = NULL;
+    cassert_no_null(form);
+    cassert_no_null(fembed);
+    cassert_no_null(sel);
+    flayout_add_embed(sel->flayout, fembed, sel->col, sel->row);
+    i_read_embeds(form);
+    flayout = fembeds_layout(form->embeds, tc(fembed->path));
+    /* If not available, the cell keeps the size of an empty cell */
+    if (flayout != NULL)
+    {
+        Layout *gsublayout = flayout_to_gui(flayout, form->embeds, folder_path, i_EMPTY_CELL_WIDTH, i_EMPTY_CELL_HEIGHT);
+        layout_layout(sel->glayout, gsublayout, sel->col, sel->row);
+    }
 }
 
 /*---------------------------------------------------------------------------*/
@@ -1118,6 +1166,8 @@ static celltype_t i_widget_celltype(const widget_t widget)
     case ekWIDGET_HORZ_LAYOUT:
     case ekWIDGET_GRID_LAYOUT:
         return ekCELL_TYPE_LAYOUT;
+    case ekWIDGET_EMBED_LAYOUT:
+        return ekCELL_TYPE_EMBED;
     case ekWIDGET_SELECT:
         break;
     default:
@@ -1488,7 +1538,24 @@ static newres_t i_new_widget(DForm *form, Window *window, Panel *inspect, Panel 
         if (fsublayout != NULL)
         {
             i_layout_obj_names(fsublayout);
-            i_new_sublayout(fsublayout, sel, folder_path, colors);
+            i_new_sublayout(form, fsublayout, sel, folder_path, colors);
+            i_after_new_widget(form, inspect, propedit, sel);
+            return ekNEW_ADDED;
+        }
+        else
+        {
+            return ekNEW_CANCEL;
+        }
+    }
+
+    case ekWIDGET_EMBED_LAYOUT:
+    {
+        ArrPt(String) *forms = designer_embed_forms(form->app);
+        FEmbed *fembed = dialog_embed_layout(window, font, sel, forms);
+        arrpt_destroy(&forms, str_destroy, String);
+        if (fembed != NULL)
+        {
+            i_new_embed(form, fembed, sel, folder_path);
             i_after_new_widget(form, inspect, propedit, sel);
             return ekNEW_ADDED;
         }
@@ -1987,7 +2054,14 @@ bool_t dform_OnPaste(DForm *form, const DClipBoard *clipboard, Panel *inspect, P
             case ekCELL_TYPE_LAYOUT:
             {
                 FLayout *fsublayout = dbind_copy(clipboard->fcell->widget.layout, FLayout);
-                i_new_sublayout(fsublayout, &form->sel, folder_path, colors);
+                i_new_sublayout(form, fsublayout, &form->sel, folder_path, colors);
+                break;
+            }
+
+            case ekCELL_TYPE_EMBED:
+            {
+                FEmbed *fembed = dbind_copy(clipboard->fcell->widget.embed, FEmbed);
+                i_new_embed(form, fembed, &form->sel, folder_path);
                 break;
             }
 
@@ -2003,7 +2077,7 @@ bool_t dform_OnPaste(DForm *form, const DClipBoard *clipboard, Panel *inspect, P
         else if (clipboard->flayout != NULL)
         {
             FLayout *fsublayout = dbind_copy(clipboard->flayout, FLayout);
-            i_new_sublayout(fsublayout, &form->sel, folder_path, colors);
+            i_new_sublayout(form, fsublayout, &form->sel, folder_path, colors);
             i_paste_cell_name(form, flayout_cell(form->sel.flayout, form->sel.col, form->sel.row));
             i_after_new_widget(form, inspect, propedit, &form->sel);
             return TRUE;
@@ -3077,6 +3151,8 @@ const char_t *dform_cell_type(const celltype_t type)
         return gui_text(TEXT_CELL_VLINE);
     case ekCELL_TYPE_LAYOUT:
         return gui_text(TEXT_CELL_LAYOUT);
+    case ekCELL_TYPE_EMBED:
+        return gui_text(TEXT_CELL_EMBED);
     default:
         cassert_default(type);
     }
@@ -3138,6 +3214,8 @@ const Image *dform_cell_icon(const celltype_t type)
         return gui_image(VLINE16_PNG);
     case ekCELL_TYPE_LAYOUT:
         return gui_image(LCELL16_PNG);
+    case ekCELL_TYPE_EMBED:
+        return gui_image(ELAYOUT16_PNG);
     default:
         cassert_default(type);
     }
@@ -3296,7 +3374,7 @@ void dform_simulate_resizable(DForm *form, const char_t *form_name, Window *wind
     cassert_no_null(form);
     cassert_no_null(form->fform);
     resource_path = designer_folder_path(form->app);
-    layout = flayout_to_gui(form->fform->layout, NULL, resource_path, i_EMPTY_CELL_WIDTH, i_EMPTY_CELL_HEIGHT);
+    layout = flayout_to_gui(form->fform->layout, form->embeds, resource_path, i_EMPTY_CELL_WIDTH, i_EMPTY_CELL_HEIGHT);
     panel_layout(panel, layout);
     window_panel(rwindow, panel);
     i_center_window(window, rwindow);

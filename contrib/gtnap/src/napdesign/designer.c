@@ -1,6 +1,8 @@
 /* NAppGUI Designer Application */
 
 #include <nflib/nflib.h>
+#include <nflib/fform.h>
+#include <nflib/flayout.h>
 #include <nappgui.h>
 #include "designer.h"
 #include "res_designer.h"
@@ -14,6 +16,7 @@
 typedef struct _config_t Config;
 typedef struct _wdrawer_t WDrawer;
 typedef struct _bwidget_t BWidget;
+typedef struct _formrefs_t FormRefs;
 
 struct _config_t
 {
@@ -53,6 +56,16 @@ struct _bwidget_t
     Button *button;
     Label *label;
     bool_t opened;
+};
+
+/*---------------------------------------------------------------------------*/
+
+struct _formrefs_t
+{
+    const char_t *name;
+    ArrPt(String) *refs;
+    bool_t in_disk;
+    bool_t cyclic;
 };
 
 struct _designer_t
@@ -123,6 +136,7 @@ static DColors i_COLORS;
 DeclPt(DForm);
 DeclSt(BWidget);
 DeclSt(WDrawer);
+DeclSt(FormRefs);
 
 /*---------------------------------------------------------------------------*/
 
@@ -2145,6 +2159,7 @@ static Designer *i_app(void)
     i_add_widget(app->bwidgets, ekWIDGET_VERT_LAYOUT, TEXT_VERT_LAYOUT, VLAYOUT_PNG, ekDRAWER_WIDGET_LAYOUTS);
     i_add_widget(app->bwidgets, ekWIDGET_HORZ_LAYOUT, TEXT_HORZ_LAYOUT, HLAYOUT_PNG, ekDRAWER_WIDGET_LAYOUTS);
     i_add_widget(app->bwidgets, ekWIDGET_GRID_LAYOUT, TEXT_GRID_LAYOUT, GLAYOUT_PNG, ekDRAWER_WIDGET_LAYOUTS);
+    i_add_widget(app->bwidgets, ekWIDGET_EMBED_LAYOUT, TEXT_EMBED_LAYOUT, ELAYOUT_PNG, ekDRAWER_WIDGET_LAYOUTS);
     i_add_widget(app->bwidgets, ekWIDGET_PUSH_BUTTON, TEXT_PUSH_BUTTON, PUSHBUT_PNG, ekDRAWER_WIDGET_BUTTONS);
     i_add_widget(app->bwidgets, ekWIDGET_CHECK_BUTTON, TEXT_CHECK_BOX, CHECBUT_PNG, ekDRAWER_WIDGET_BUTTONS);
     i_add_widget(app->bwidgets, ekWIDGET_RADIO_BUTTON, TEXT_RADIO_BUTTON, RADBUT_PNG, ekDRAWER_WIDGET_BUTTONS);
@@ -2382,6 +2397,94 @@ const char_t *designer_folder_path(const Designer *app)
 {
     cassert_no_null(app);
     return tc(app->config.folder_path);
+}
+
+/*---------------------------------------------------------------------------*/
+
+static void i_remove_form_refs(FormRefs *form)
+{
+    cassert_no_null(form);
+    arrpt_destroy(&form->refs, str_destroy, String);
+}
+
+/*---------------------------------------------------------------------------*/
+
+static ArrSt(FormRefs) *i_forms_refs(const ArrPt(DForm) *dforms, const ListBox *form_list, const char_t *folder_path, const uint32_t sel_form)
+{
+    ArrSt(FormRefs) *forms = arrst_create(FormRefs);
+    arrpt_foreach_const(dform, dforms, DForm)
+        FormRefs *form = arrst_new0(forms, FormRefs);
+        String *path = NULL;
+        Stream *stm = NULL;
+        form->name = i_list_text(form_list, dform_i);
+        form->refs = arrpt_create(String);
+        form->cyclic = (bool_t)(dform_i == sel_form);
+        path = str_cpath("%s/%s.%s", folder_path, form->name, i_FILE_EXT);
+        stm = stm_from_file(tc(path), NULL);
+        if (stm != NULL)
+        {
+            FForm *fform = fform_read(stm, NULL);
+            if (fform != NULL)
+            {
+                form->in_disk = TRUE;
+                flayout_embed_paths(fform->layout, form->refs);
+                fform_destroy(&fform);
+            }
+
+            stm_close(&stm);
+        }
+
+        if (dform != NULL)
+            dform_embed_paths(dform, form->refs);
+
+        str_destroy(&path);
+    arrpt_end()
+    return forms;
+}
+
+/*---------------------------------------------------------------------------*/
+
+static bool_t i_refs_to_cyclic(const FormRefs *form, const ArrSt(FormRefs) *forms)
+{
+    cassert_no_null(form);
+    arrpt_foreach_const(ref, form->refs, String)
+        arrst_foreach_const(target, forms, FormRefs)
+            if (target->cyclic == TRUE && str_equ(ref, target->name) == TRUE)
+                return TRUE;
+        arrst_end()
+    arrpt_end()
+    return FALSE;
+}
+
+/*---------------------------------------------------------------------------*/
+
+ArrPt(String) *designer_embed_forms(const Designer *app)
+{
+    ArrPt(String) *names = arrpt_create(String);
+    ArrSt(FormRefs) *forms = NULL;
+    bool_t changed = TRUE;
+    cassert_no_null(app);
+    forms = i_forms_refs(app->forms, app->form_list, tc(app->config.folder_path), app->config.sel_form);
+
+    while (changed == TRUE)
+    {
+        changed = FALSE;
+        arrst_foreach(form, forms, FormRefs)
+            if (form->cyclic == FALSE && i_refs_to_cyclic(form, forms) == TRUE)
+            {
+                form->cyclic = TRUE;
+                changed = TRUE;
+            }
+        arrst_end()
+    }
+
+    arrst_foreach_const(form, forms, FormRefs)
+        if (form->in_disk == TRUE && form->cyclic == FALSE)
+            arrpt_append(names, str_c(form->name), String);
+    arrst_end()
+
+    arrst_destroy(&forms, i_remove_form_refs, FormRefs);
+    return names;
 }
 
 /*---------------------------------------------------------------------------*/

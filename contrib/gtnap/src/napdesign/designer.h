@@ -26,6 +26,8 @@ void designer_promote_bottom(Designer *app, const DSelect *sel);
 
 const char_t *designer_folder_path(const Designer *app);
 
+ArrPt(String) *designer_embed_forms(const Designer *app);
+
 const Font *designer_default_font(const Designer *app);
 
 const DColors *designer_colors(const Designer *app);

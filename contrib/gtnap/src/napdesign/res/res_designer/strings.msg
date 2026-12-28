@@ -29,6 +29,8 @@ TEXT_NEW_PANEL      A new panel will be placed in cell '%s' (%d, %d)
 TEXT_NEW_HLINE      A new horizontal separator will be placed in cell '%s' (%d, %d)
 TEXT_NEW_VLINE      A new vertical separator will be placed in cell '%s' (%d, %d)
 TEXT_NEW_SUBLAYOUT  A new sublayout will be placed in cell '%s' (%d, %d)
+TEXT_NEW_EMBED      A new embedded layout will be placed in cell '%s' (%d, %d)
+TEXT_NO_EMBED_FORMS There are no forms available to embed. The form must be saved in this folder and it can't contain the current form.
 TEXT_NEW_FORM       A new form will be created with this filename and properties
 TEXT_PROPS_FORM     Change the filename and forms properties
 
@@ -71,6 +73,7 @@ TEXT_SINGLE_LAYOUT  Single Layout
 TEXT_VERT_LAYOUT    Vertical Layout
 TEXT_HORZ_LAYOUT    Horizontal Layout
 TEXT_GRID_LAYOUT    Grid Layout
+TEXT_EMBED_LAYOUT   Embedded Layout
 TEXT_FONT           Font
 TEXT_SIZE           Size
 TEXT_BOLD           Bold
@@ -192,6 +195,7 @@ TEXT_CELL_PANEL     PanelCell
 TEXT_CELL_HLINE     HLineCell
 TEXT_CELL_VLINE     VLineCell
 TEXT_CELL_LAYOUT    LayoutCell
+TEXT_CELL_EMBED     EmbeddedLayoutCell
 TEXT_FILE           File
 TEXT_FILENAME       Filename
 TEXT_DESCRIPTION    Description

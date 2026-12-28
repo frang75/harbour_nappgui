@@ -51,6 +51,7 @@
 #include <draw2d/color.h>
 #include <draw2d/image.h>
 #include <geom2d/s2d.h>
+#include <core/arrpt.h>
 #include <core/arrst.h>
 #include <core/dbind.h>
 #include <core/heap.h>
@@ -1908,6 +1909,19 @@ void flayout_cell_synchro(const FLayout *layout, Layout *glayout, const uint32_t
     cell_visible(cell, fcell->visible);
 
     cell_padding4(cell, fcell->padding_top, fcell->padding_right, fcell->padding_bottom, fcell->padding_left);
+}
+
+/*---------------------------------------------------------------------------*/
+
+void flayout_embed_paths(const FLayout *layout, ArrPt(String) *paths)
+{
+    cassert_no_null(layout);
+    arrst_foreach_const(cell, layout->cells, FCell)
+        if (cell->type == ekCELL_TYPE_LAYOUT)
+            flayout_embed_paths(cell->widget.layout, paths);
+        else if (cell->type == ekCELL_TYPE_EMBED)
+            arrpt_append(paths, str_copy(cell->widget.embed->path), String);
+    arrst_end()
 }
 
 /*---------------------------------------------------------------------------*/
