@@ -359,5 +359,6 @@ TIP_CPROMOTE_RIGHT  Promote this cell to a right cell
 TIP_CPROMOTE_TOP    Promote this cell to a top cell
 TIP_CPROMOTE_BOTTOM Promote this cell to a bottom cell
 TIP_CPROMOTE_CELL   Wrap this cell in a new single-cell layout
+TIP_REDUCE_LAYOUT   Replace this layout with its only cell
 TIP_TABORDER_COLS   The tabstops will be moved column by column
 TIP_TABORDER_ROWS   The tabstops will be moved row by row

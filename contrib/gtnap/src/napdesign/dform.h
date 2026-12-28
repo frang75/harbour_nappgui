@@ -62,6 +62,10 @@ bool_t dform_OnPromoteBottom(DForm *form, const DSelect *sel, Panel *inspect, Pa
 
 bool_t dform_OnPromoteCell(DForm *form, const DSelect *sel, Panel *inspect, Panel *propedit);
 
+bool_t dform_can_reduce(const DSelect *sel);
+
+bool_t dform_OnReduceLayout(DForm *form, const DSelect *sel, Panel *inspect, Panel *propedit);
+
 V2Df dform_get_origin(const DForm *form);
 
 DSelect dform_get_sel(const DForm *form);

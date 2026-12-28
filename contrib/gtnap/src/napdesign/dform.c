@@ -2448,16 +2448,25 @@ static void i_promote_cell(const DForm *form, FLayout *flayout, const uint32_t c
 
 /*---------------------------------------------------------------------------*/
 
-/* Select the layout created by promote, through the cell that contains it */
-static void i_select_promoted(ArrSt(DSelect) *path, const FLayout *top_layout, DSelect *sel)
+/* Remove the path steps after 'flayout' */
+static DSelect *i_path_truncate(ArrSt(DSelect) *path, const FLayout *flayout)
 {
     DSelect *last = arrst_last(path, DSelect);
-    while (last->flayout != top_layout)
+    while (last->flayout != flayout)
     {
         arrst_pop(path, NULL, DSelect);
         last = arrst_last(path, DSelect);
     }
 
+    return last;
+}
+
+/*---------------------------------------------------------------------------*/
+
+/* Select the layout created by promote, through the cell that contains it */
+static void i_select_promoted(ArrSt(DSelect) *path, const FLayout *top_layout, DSelect *sel)
+{
+    DSelect *last = i_path_truncate(path, top_layout);
     if (arrst_size(path, DSelect) > 1)
     {
         arrst_pop(path, NULL, DSelect);
@@ -2582,6 +2591,101 @@ bool_t dform_OnPromoteCell(DForm *form, const DSelect *sel, Panel *inspect, Pane
 {
     FLayout *top_layout = flayout_create(1, 1);
     return i_promote(form, top_layout, 0, 0, TRUE, sel, inspect, propedit);
+}
+
+/*---------------------------------------------------------------------------*/
+
+/* Only single-cell layouts can be reduced. The main layout can only be replaced by a sublayout */
+bool_t dform_can_reduce(const DSelect *sel)
+{
+    const FLayout *flayout = NULL;
+    cassert_no_null(sel);
+    if (sel->elem == ekLAYELEM_CELL)
+    {
+        const FCell *cell = flayout_ccell(sel->flayout, sel->col, sel->row);
+        if (cell->type != ekCELL_TYPE_LAYOUT)
+            return FALSE;
+        flayout = cell->widget.layout;
+    }
+    else
+    {
+        flayout = sel->flayout;
+    }
+
+    if (flayout_ncols(flayout) != 1 || flayout_nrows(flayout) != 1)
+        return FALSE;
+
+    if (sel->elem == ekLAYELEM_CELL)
+        return TRUE;
+
+    return (bool_t)(flayout_ccell(flayout, 0, 0)->type == ekCELL_TYPE_LAYOUT);
+}
+
+/*---------------------------------------------------------------------------*/
+
+bool_t dform_OnReduceLayout(DForm *form, const DSelect *sel, Panel *inspect, Panel *propedit)
+{
+    FLayout *flayout = NULL;
+    FLayout *reduced = NULL;
+    FCell *inner = NULL;
+    bool_t is_cell = FALSE;
+    uint32_t col = 0, row = 0;
+    R2Df rect;
+    DSelect *nsel = NULL;
+    cassert_no_null(form);
+    cassert_no_null(sel);
+    if (dform_can_reduce(sel) == FALSE)
+        return FALSE;
+
+    /* The only cell replaces the cell that contains the layout */
+    if (sel->elem == ekLAYELEM_CELL)
+    {
+        FCell *cell = flayout_cell(sel->flayout, sel->col, sel->row);
+        FCell swap = *cell;
+        is_cell = TRUE;
+        flayout = sel->flayout;
+        col = sel->col;
+        row = sel->row;
+        reduced = cell->widget.layout;
+        inner = flayout_cell(reduced, 0, 0);
+        *cell = *inner;
+        *inner = swap;
+    }
+    /* The only sublayout replaces the main layout */
+    else
+    {
+        cassert(sel->flayout == form->fform->layout);
+        reduced = sel->flayout;
+        inner = flayout_cell(reduced, 0, 0);
+        flayout = inner->widget.layout;
+        form->fform->layout = flayout;
+    }
+
+    /* The content has been moved. It must not be destroyed with the reduced layout */
+    inner->type = ekCELL_TYPE_EMPTY;
+    inner->widget.layout = NULL;
+
+    i_destroy_visual(form);
+    dform_compose(form);
+
+    if (is_cell == TRUE)
+        rect = dlayout_fcell_rect(form->dlayout, form->fform->layout, flayout, col, row);
+    else
+        rect = dlayout_flayout_rect(form->dlayout, form->fform->layout, flayout);
+
+    i_path_at_mouse(form->dlayout, form->fform->layout, form->embeds, form->glayout, rect.pos.x + rect.size.width / 2, rect.pos.y + rect.size.height / 2, form->sel_path, &form->sel);
+    nsel = i_path_truncate(form->sel_path, flayout);
+    if (is_cell == FALSE)
+        nsel->elem = ekLAYELEM_LAYOUT;
+
+    form->sel = *nsel;
+    inspect_set(inspect, form);
+    i_propedit_set(form, propedit, &form->sel);
+    i_need_save(form, TRUE);
+
+    /* The Property Editor is no longer editing the reduced layout */
+    flayout_destroy(&reduced);
+    return TRUE;
 }
 
 /*---------------------------------------------------------------------------*/

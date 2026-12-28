@@ -2689,6 +2689,19 @@ void designer_promote_cell(Designer *app, const DSelect *sel)
 
 /*---------------------------------------------------------------------------*/
 
+void designer_reduce_layout(Designer *app, const DSelect *sel)
+{
+    cassert_no_null(app);
+    if (app->config.sel_form != UINT32_MAX)
+    {
+        DForm *form = arrpt_get(app->forms, app->config.sel_form, DForm);
+        if (dform_OnReduceLayout(form, sel, app->inspect, app->propedit) == TRUE)
+            view_update(app->canvas);
+    }
+}
+
+/*---------------------------------------------------------------------------*/
+
 const char_t *designer_folder_path(const Designer *app)
 {
     cassert_no_null(app);

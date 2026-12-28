@@ -61,6 +61,8 @@ struct _propdata_t
     Layout *cell_layout;
     Layout *cell_main_layout;
     Cell *tabstop_cell;
+    Cell *cell_reduce_cell;
+    Cell *layout_reduce_cell;
     Edit *cell_name_edit;
     Layout *label_layout;
     Layout *button_layout;
@@ -208,34 +210,53 @@ static void i_OnPromoteCell(PropData *data, Event *e)
 
 /*---------------------------------------------------------------------------*/
 
+static void i_OnReduceLayout(PropData *data, Event *e)
+{
+    cassert_no_null(data);
+    unref(e);
+    designer_reduce_layout(data->app, i_promote_sel(data));
+}
+
+/*---------------------------------------------------------------------------*/
+
 static Layout *i_promote_buttons(PropData *data, const bool_t is_cell)
 {
-    Layout *layout = layout_create(5, 1);
+    Layout *layout = layout_create(6, 1);
     Button *button1 = button_flat();
     Button *button2 = button_flat();
     Button *button3 = button_flat();
     Button *button4 = button_flat();
     Button *button5 = button_flat();
+    Button *button6 = button_flat();
+    cassert_no_null(data);
     button_image(button1, gui_image(PROMOTE_LEFT16_PNG));
     button_image(button2, gui_image(PROMOTE_RIGHT16_PNG));
     button_image(button3, gui_image(PROMOTE_TOP16_PNG));
     button_image(button4, gui_image(PROMOTE_BOTTOM16_PNG));
     button_image(button5, gui_image(PROMOTE_CELL16_PNG));
+    button_image(button6, gui_image(REDUCE_LAYOUT16_PNG));
     button_tooltip(button1, gui_text(is_cell ? TIP_CPROMOTE_LEFT : TIP_PROMOTE_LEFT));
     button_tooltip(button2, gui_text(is_cell ? TIP_CPROMOTE_RIGHT : TIP_PROMOTE_RIGHT));
     button_tooltip(button3, gui_text(is_cell ? TIP_CPROMOTE_TOP : TIP_PROMOTE_TOP));
     button_tooltip(button4, gui_text(is_cell ? TIP_CPROMOTE_BOTTOM : TIP_PROMOTE_BOTTOM));
     button_tooltip(button5, gui_text(is_cell ? TIP_CPROMOTE_CELL : TIP_PROMOTE_CELL));
+    button_tooltip(button6, gui_text(TIP_REDUCE_LAYOUT));
     button_OnClick(button1, listener(data, i_OnPromoteLeft, PropData));
     button_OnClick(button2, listener(data, i_OnPromoteRight, PropData));
     button_OnClick(button3, listener(data, i_OnPromoteTop, PropData));
     button_OnClick(button4, listener(data, i_OnPromoteBottom, PropData));
     button_OnClick(button5, listener(data, i_OnPromoteCell, PropData));
+    button_OnClick(button6, listener(data, i_OnReduceLayout, PropData));
     layout_button(layout, button1, 0, 0);
     layout_button(layout, button2, 1, 0);
     layout_button(layout, button3, 2, 0);
     layout_button(layout, button4, 3, 0);
     layout_button(layout, button5, 4, 0);
+    layout_button(layout, button6, 5, 0);
+    if (is_cell == TRUE)
+        data->cell_reduce_cell = layout_cell(layout, 5, 0);
+    else
+        data->layout_reduce_cell = layout_cell(layout, 5, 0);
     return layout;
 }
 
@@ -513,6 +534,17 @@ static void i_update_layout_type(const FLayout *flayout, Label *layout_type_labe
 
 /*---------------------------------------------------------------------------*/
 
+static void i_update_reduce(PropData *data)
+{
+    cassert_no_null(data);
+    if (data->has_cell == TRUE)
+        cell_enabled(data->cell_reduce_cell, (bool_t)(!data->locked && dform_can_reduce(&data->cellsel)));
+    else
+        cell_enabled(data->layout_reduce_cell, dform_can_reduce(&data->laysel));
+}
+
+/*---------------------------------------------------------------------------*/
+
 static void i_add_column(PropData *data, const uint32_t col_id)
 {
     cassert_no_null(data);
@@ -523,6 +555,7 @@ static void i_add_column(PropData *data, const uint32_t col_id)
     i_column_selector(data);
     designer_canvas_update(data->app);
     i_update_layout_type(data->laysel.flayout, data->layout_type_label);
+    i_update_reduce(data);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -567,6 +600,7 @@ static void i_remove_column(PropData *data, const uint32_t col_id)
             i_column_selector(data);
             designer_canvas_update(data->app);
             i_update_layout_type(data->laysel.flayout, data->layout_type_label);
+            i_update_reduce(data);
         }
     }
     else
@@ -655,6 +689,7 @@ static void i_add_row(PropData *data, const uint32_t row_id)
     i_row_selector(data);
     designer_canvas_update(data->app);
     i_update_layout_type(data->laysel.flayout, data->layout_type_label);
+    i_update_reduce(data);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -699,6 +734,7 @@ static void i_remove_row(PropData *data, const uint32_t row_id)
             i_row_selector(data);
             designer_canvas_update(data->app);
             i_update_layout_type(data->laysel.flayout, data->layout_type_label);
+            i_update_reduce(data);
         }
     }
     else
@@ -2965,6 +3001,8 @@ void propedit_set(Panel *panel, DForm *form, const DSelect *cellsel, const DSele
 
         /* Cell drawer is hidden in main layout (it is not contained in any cell) */
         layout_show_row(data->cell_main_layout, 0, (bool_t)(cellsel != NULL));
+
+        i_update_reduce(data);
 
         /* Main layout */
         if (cellsel == NULL)
