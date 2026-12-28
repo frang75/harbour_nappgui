@@ -108,9 +108,9 @@ _nflib_api bool_t flayout_embed_rename(FLayout *layout, const char_t *path, cons
 
 _nflib_api Layout *flayout_to_gui(const FLayout *layout, const FEmbeds *embeds, const char_t *resource_path, const real32_t empty_width, const real32_t empty_height);
 
-_nflib_api GuiControl *flayout_search_gui_control(const FLayout *layout, Layout *gui_layout, const char_t *cell_name);
+_nflib_api GuiControl *flayout_search_gui_control(const FLayout *layout, const FEmbeds *embeds, Layout *gui_layout, const char_t *cell_name);
 
-_nflib_api Layout *flayout_search_cell_location(const FLayout *layout, Layout *gui_layout, const char_t *cell_name, uint32_t *col, uint32_t *row);
+_nflib_api Layout *flayout_search_cell_location(const FLayout *layout, const FEmbeds *embeds, Layout *gui_layout, const char_t *cell_name, uint32_t *col, uint32_t *row);
 
 _nflib_api bool_t flayout_allow_tabstop(const celltype_t type);
 

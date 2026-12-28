@@ -2207,70 +2207,150 @@ Layout *flayout_to_gui(const FLayout *layout, const FEmbeds *embeds, const char_
 
 /*---------------------------------------------------------------------------*/
 
-static const FCell *i_search_cell(const FLayout *layout, Layout *gui_layout, const char_t *cell_name, Layout **loc_layout, uint32_t *loc_col, uint32_t *loc_row)
+typedef struct _celloc_t CelLoc;
+
+struct _celloc_t
+{
+    const FCell *cell;
+    Layout *glayout;
+    uint32_t col;
+    uint32_t row;
+};
+
+/*---------------------------------------------------------------------------*/
+
+static const FLayout *i_sublayout(const FCell *cell, const FEmbeds *embeds)
+{
+    cassert_no_null(cell);
+    if (cell->type == ekCELL_TYPE_LAYOUT)
+        return cell->widget.layout;
+    if (cell->type == ekCELL_TYPE_EMBED)
+        return fembeds_layout(embeds, tc(cell->widget.embed->path));
+    return NULL;
+}
+
+/*---------------------------------------------------------------------------*/
+
+static bool_t i_search_name(const FLayout *layout, const FEmbeds *embeds, Layout *glayout, const char_t *name, const uint32_t len, const bool_t only_layouts, CelLoc *loc);
+
+/* Search in the own cells of 'layout', or only inside its embedded layouts */
+static bool_t i_search_pass(const FLayout *layout, const FEmbeds *embeds, Layout *glayout, const char_t *name, const uint32_t len, const bool_t only_layouts, const bool_t in_embeds, CelLoc *loc)
 {
     const FCell *cells = NULL;
     uint32_t i, j, ncols = 0, nrows = 0;
     cassert_no_null(layout);
+    cassert_no_null(loc);
     cells = arrst_all_const(layout->cells, FCell);
     ncols = arrst_size(layout->cols, FColumn);
     nrows = arrst_size(layout->rows, FRow);
 
     for (j = 0; j < nrows; ++j)
     {
-        for (i = 0; i < ncols; ++i)
+        for (i = 0; i < ncols; ++i, ++cells)
         {
-            if (cells->type != ekCELL_TYPE_EMPTY && str_equ(cells->name, cell_name) == TRUE)
+            const FLayout *sublayout = i_sublayout(cells, embeds);
+
+            if (in_embeds == FALSE && cells->type != ekCELL_TYPE_EMPTY && (only_layouts == FALSE || sublayout != NULL))
             {
-                *loc_layout = gui_layout;
-                *loc_col = i;
-                *loc_row = j;
-                return cells;
+                if (str_len(cells->name) == len && str_equ_cn(tc(cells->name), name, len) == TRUE)
+                {
+                    loc->cell = cells;
+                    loc->glayout = glayout;
+                    loc->col = i;
+                    loc->row = j;
+                    return TRUE;
+                }
             }
 
-            if (cells->type == ekCELL_TYPE_LAYOUT)
+            if (sublayout != NULL)
             {
-                Cell *gcell = layout_cell(gui_layout, i, j);
-                Layout *gsub_layout = cell_layout(gcell);
-                const FCell *cell = i_search_cell(cells->widget.layout, gsub_layout, cell_name, loc_layout, loc_col, loc_row);
-                if (cell != NULL)
-                    return cell;
+                Layout *gsublayout = cell_layout(layout_cell(glayout, i, j));
+                if (cells->type == ekCELL_TYPE_LAYOUT)
+                {
+                    if (i_search_pass(sublayout, embeds, gsublayout, name, len, only_layouts, in_embeds, loc) == TRUE)
+                        return TRUE;
+                }
+                else if (in_embeds == TRUE)
+                {
+                    if (i_search_name(sublayout, embeds, gsublayout, name, len, only_layouts, loc) == TRUE)
+                        return TRUE;
+                }
             }
-
-            cells += 1;
         }
     }
 
-    return NULL;
+    return FALSE;
 }
 
 /*---------------------------------------------------------------------------*/
 
-GuiControl *flayout_search_gui_control(const FLayout *layout, Layout *gui_layout, const char_t *cell_name)
+/* The own cells have priority over the cells of embedded layouts */
+static bool_t i_search_name(const FLayout *layout, const FEmbeds *embeds, Layout *glayout, const char_t *name, const uint32_t len, const bool_t only_layouts, CelLoc *loc)
 {
-    Layout *loc_layout = NULL;
-    uint32_t loc_col = UINT32_MAX;
-    uint32_t loc_row = UINT32_MAX;
-    const FCell *cell = i_search_cell(layout, gui_layout, cell_name, &loc_layout, &loc_col, &loc_row);
-    /* Sublayout cells have no control */
-    if (cell != NULL && cell->type != ekCELL_TYPE_LAYOUT)
-        return cell_control(layout_cell(loc_layout, loc_col, loc_row));
-    return NULL;
+    if (i_search_pass(layout, embeds, glayout, name, len, only_layouts, FALSE, loc) == TRUE)
+        return TRUE;
+    return i_search_pass(layout, embeds, glayout, name, len, only_layouts, TRUE, loc);
 }
 
 /*---------------------------------------------------------------------------*/
 
-Layout *flayout_search_cell_location(const FLayout *layout, Layout *gui_layout, const char_t *cell_name, uint32_t *col, uint32_t *row)
+/* 'cell_name' can be a simple name ("city") or a qualified one ("billing.address.city").
+   Each level is a cell with a sublayout, at any depth inside the previous one */
+static bool_t i_search_cell(const FLayout *layout, const FEmbeds *embeds, Layout *glayout, const char_t *cell_name, CelLoc *loc)
 {
-    Layout *loc_layout = NULL;
-    uint32_t loc_col = UINT32_MAX;
-    uint32_t loc_row = UINT32_MAX;
-    const FCell *cell = i_search_cell(layout, gui_layout, cell_name, &loc_layout, &loc_col, &loc_row);
-    if (cell != NULL)
+    const char_t *name = cell_name;
+    const char_t *dot = NULL;
+
+    /* Forms created before the qualified names can have cells with '.' */
+    if (i_search_name(layout, embeds, glayout, name, str_len_c(name), FALSE, loc) == TRUE)
+        return TRUE;
+
+    dot = str_str(name, ".");
+    if (dot == NULL)
+        return FALSE;
+
+    while (dot != NULL)
     {
-        ptr_assign(col, loc_col);
-        ptr_assign(row, loc_row);
-        return loc_layout;
+        /* Empty level */
+        if (dot == name)
+            return FALSE;
+
+        if (i_search_name(layout, embeds, glayout, name, (uint32_t)(dot - name), TRUE, loc) == FALSE)
+            return FALSE;
+
+        layout = i_sublayout(loc->cell, embeds);
+        glayout = cell_layout(layout_cell(loc->glayout, loc->col, loc->row));
+        name = dot + 1;
+        dot = str_str(name, ".");
+    }
+
+    if (str_empty_c(name) == TRUE)
+        return FALSE;
+
+    return i_search_name(layout, embeds, glayout, name, str_len_c(name), FALSE, loc);
+}
+
+/*---------------------------------------------------------------------------*/
+
+GuiControl *flayout_search_gui_control(const FLayout *layout, const FEmbeds *embeds, Layout *gui_layout, const char_t *cell_name)
+{
+    CelLoc loc;
+    /* Cells with a sublayout have no control */
+    if (i_search_cell(layout, embeds, gui_layout, cell_name, &loc) == TRUE)
+        return cell_control(layout_cell(loc.glayout, loc.col, loc.row));
+    return NULL;
+}
+
+/*---------------------------------------------------------------------------*/
+
+Layout *flayout_search_cell_location(const FLayout *layout, const FEmbeds *embeds, Layout *gui_layout, const char_t *cell_name, uint32_t *col, uint32_t *row)
+{
+    CelLoc loc;
+    if (i_search_cell(layout, embeds, gui_layout, cell_name, &loc) == TRUE)
+    {
+        ptr_assign(col, loc.col);
+        ptr_assign(row, loc.row);
+        return loc.glayout;
     }
 
     return NULL;

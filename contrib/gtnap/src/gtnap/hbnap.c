@@ -574,9 +574,9 @@ static void i_OnFormResize(HbNapForm *form, Event *e)
 
 /*---------------------------------------------------------------------------*/
 
-HbNapForm *hbnap_forms_load(const char_t *pathname, const char_t *resource_path, const uint32_t flags)
+HbNapForm *hbnap_forms_load(const char_t *pathname, const char_t *resource_path, const uint32_t flags, String **error)
 {
-    NForm *form = nform_from_file(pathname, NULL);
+    NForm *form = nform_from_file(pathname, error);
     if (form != NULL)
     {
         HbNapForm *gtform = heap_new0(HbNapForm);

@@ -26,7 +26,7 @@ extern uint32_t hbnap_timer_start(const real64_t interval_secs, HB_ITEM *tick_bl
 
 extern void hbnap_timer_stop(const uint32_t timer_id);
 
-extern HbNapForm *hbnap_forms_load(const char_t *pathname, const char_t *resource_path, const uint32_t flags);
+extern HbNapForm *hbnap_forms_load(const char_t *pathname, const char_t *resource_path, const uint32_t flags, String **error);
 
 extern void hbnap_forms_destroy(HbNapForm **form);
 

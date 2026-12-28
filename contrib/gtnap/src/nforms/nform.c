@@ -1,6 +1,7 @@
 /* NAppGUI form */
 
 #include "nform.h"
+#include <nflib/fembeds.h>
 #include <nflib/fform.h>
 #include <nflib/flayout.h>
 #include <gui/button.h>
@@ -29,28 +30,67 @@
 #include <sewer/bmath.h>
 #include <sewer/bstd.h>
 #include <sewer/cassert.h>
+#include <sewer/ptr.h>
 
 struct _nform_t
 {
     FForm *fform;
+    FEmbeds *embeds;
     Layout *glayout;
 };
 
 /*---------------------------------------------------------------------------*/
 
-static NForm *i_from_stream(Stream **stm)
+static void i_set_error(String **error, const char_t *name, const char_t *msg)
 {
-    cassert_no_null(stm);
-    if (*stm != NULL)
+    if (error != NULL && *error == NULL)
     {
-        FForm *fform = fform_read(*stm, NULL);
-        stm_close(stm);
-        if (fform != NULL)
+        if (str_empty_c(name) == TRUE)
+            *error = str_c(msg);
+        else
+            *error = str_printf("%s: %s", name, msg);
+    }
+}
+
+/*---------------------------------------------------------------------------*/
+
+/* If any embedded layout can't be read, the form is not created */
+static NForm *i_from_stream(Stream **stm, const char_t *name, const char_t *embed_path, String **error)
+{
+    fferror_t err = ekFFORM_OK;
+    FForm *fform = NULL;
+    cassert_no_null(stm);
+    fform = fform_read(*stm, &err);
+
+    /* Close the file now, an embedded layout could need to read it again (cyclic) */
+    stm_close(stm);
+    if (fform != NULL)
+    {
+        String *embed_error = NULL;
+        FEmbeds *embeds = fembeds_read(fform, embed_path, &embed_error);
+        if (embed_error == NULL)
         {
             NForm *form = heap_new0(NForm);
             form->fform = fform;
+            form->embeds = embeds;
             return form;
         }
+
+        if (error != NULL)
+            *error = embed_error;
+        else
+            str_destroy(&embed_error);
+
+        fembeds_destroy(&embeds);
+        fform_destroy(&fform);
+    }
+    else if (err == ekFFORM_NEWER)
+    {
+        i_set_error(error, name, "created with a newer version");
+    }
+    else
+    {
+        i_set_error(error, name, "corrupt file");
     }
 
     return NULL;
@@ -58,18 +98,42 @@ static NForm *i_from_stream(Stream **stm)
 
 /*---------------------------------------------------------------------------*/
 
-NForm *nform_from_data(const byte_t *data, const uint32_t size)
+NForm *nform_from_data(const byte_t *data, const uint32_t size, const char_t *embed_path, String **error)
 {
     Stream *stm = stm_from_block(data, size);
-    return i_from_stream(&stm);
+    ptr_assign(error, NULL);
+    return i_from_stream(&stm, "", embed_path, error);
 }
 
 /*---------------------------------------------------------------------------*/
 
-NForm *nform_from_file(const char_t *pathname, ferror_t *error)
+/* The embedded layouts are in the same folder as the form */
+NForm *nform_from_file(const char_t *pathname, String **error)
 {
-    Stream *stm = stm_from_file(pathname, error);
-    return i_from_stream(&stm);
+    NForm *form = NULL;
+    ferror_t ferr = ekFOK;
+    Stream *stm = stm_from_file(pathname, &ferr);
+    String *path = NULL;
+    String *name = NULL;
+    ptr_assign(error, NULL);
+    str_split_pathext(pathname, &path, &name, NULL);
+
+    if (stm != NULL)
+    {
+        form = i_from_stream(&stm, tc(name), tc(path), error);
+    }
+    else if (ferr == ekFNOPATH || ferr == ekFNOFILE)
+    {
+        i_set_error(error, tc(name), "file not found");
+    }
+    else
+    {
+        i_set_error(error, tc(name), "file can't be opened");
+    }
+
+    str_destroy(&path);
+    str_destroy(&name);
+    return form;
 }
 
 /*---------------------------------------------------------------------------*/
@@ -78,6 +142,7 @@ void nform_destroy(NForm **form)
 {
     cassert_no_null(form);
     cassert_no_null(*form);
+    fembeds_destroy(&(*form)->embeds);
     fform_destroy(&(*form)->fform);
     (*form)->glayout = NULL;
     heap_delete(form, NForm);
@@ -92,7 +157,7 @@ Window *nform_window(const NForm *form, const uint32_t flags, const char_t *reso
     Window *window = NULL;
     cassert_no_null(form);
     cassert_no_null(form->fform);
-    layout = flayout_to_gui(form->fform->layout, NULL, resource_path, 40.f, 20.f);
+    layout = flayout_to_gui(form->fform->layout, form->embeds, resource_path, 40.f, 20.f);
     panel = panel_create();
     window = window_create(flags);
     panel_layout(panel, layout);
@@ -136,7 +201,7 @@ bool_t nform_set_control_str(NForm *form, const char_t *cell_name, const char_t 
     cassert_no_null(form);
     cassert_no_null(form->fform);
     cassert_no_null(form->glayout);
-    control = flayout_search_gui_control(form->fform->layout, form->glayout, cell_name);
+    control = flayout_search_gui_control(form->fform->layout, form->embeds, form->glayout, cell_name);
     if (control != NULL)
     {
         Button *button = guicontrol_button(control);
@@ -201,7 +266,7 @@ void nform_add_control_str(NForm *form, const char_t *cell_name, const char_t *v
     cassert_no_null(form);
     cassert_no_null(form->fform);
     cassert_no_null(form->glayout);
-    control = flayout_search_gui_control(form->fform->layout, form->glayout, cell_name);
+    control = flayout_search_gui_control(form->fform->layout, form->embeds, form->glayout, cell_name);
     if (control != NULL)
     {
         TextView *text = guicontrol_textview(control);
@@ -218,7 +283,7 @@ bool_t nform_set_control_bool(NForm *form, const char_t *cell_name, const bool_t
     cassert_no_null(form);
     cassert_no_null(form->fform);
     cassert_no_null(form->glayout);
-    control = flayout_search_gui_control(form->fform->layout, form->glayout, cell_name);
+    control = flayout_search_gui_control(form->fform->layout, form->embeds, form->glayout, cell_name);
     if (control != NULL)
     {
         Button *button = guicontrol_button(control);
@@ -292,7 +357,7 @@ bool_t nform_set_control_int(NForm *form, const char_t *cell_name, const int64_t
     cassert_no_null(form);
     cassert_no_null(form->fform);
     cassert_no_null(form->glayout);
-    control = flayout_search_gui_control(form->fform->layout, form->glayout, cell_name);
+    control = flayout_search_gui_control(form->fform->layout, form->embeds, form->glayout, cell_name);
     if (control != NULL)
     {
         Label *label = guicontrol_label(control);
@@ -359,7 +424,7 @@ bool_t nform_set_control_real(NForm *form, const char_t *cell_name, const real64
     cassert_no_null(form);
     cassert_no_null(form->fform);
     cassert_no_null(form->glayout);
-    control = flayout_search_gui_control(form->fform->layout, form->glayout, cell_name);
+    control = flayout_search_gui_control(form->fform->layout, form->embeds, form->glayout, cell_name);
     if (control != NULL)
     {
         Slider *slider = guicontrol_slider(control);
@@ -413,7 +478,7 @@ bool_t nform_set_control_date(NForm *form, const char_t *cell_name, const Date *
     cassert_no_null(form->fform);
     cassert_no_null(form->glayout);
     cassert_no_null(date);
-    control = flayout_search_gui_control(form->fform->layout, form->glayout, cell_name);
+    control = flayout_search_gui_control(form->fform->layout, form->embeds, form->glayout, cell_name);
     if (control != NULL)
     {
         DateView *view = guicontrol_dateview(control);
@@ -435,7 +500,7 @@ bool_t nform_set_control_mask(NForm *form, const char_t *cell_name, const Mask *
     cassert_no_null(form);
     cassert_no_null(form->fform);
     cassert_no_null(form->glayout);
-    control = flayout_search_gui_control(form->fform->layout, form->glayout, cell_name);
+    control = flayout_search_gui_control(form->fform->layout, form->embeds, form->glayout, cell_name);
     if (control != NULL)
     {
         Edit *edit = guicontrol_edit(control);
@@ -464,7 +529,7 @@ void nform_clear_control_list(NForm *form, const char_t *cell_name)
     cassert_no_null(form);
     cassert_no_null(form->fform);
     cassert_no_null(form->glayout);
-    control = flayout_search_gui_control(form->fform->layout, form->glayout, cell_name);
+    control = flayout_search_gui_control(form->fform->layout, form->embeds, form->glayout, cell_name);
     if (control != NULL)
     {
         PopUp *popup = guicontrol_popup(control);
@@ -484,7 +549,7 @@ void nform_add_control_item(NForm *form, const char_t *cell_name, const char_t *
     cassert_no_null(form);
     cassert_no_null(form->fform);
     cassert_no_null(form->glayout);
-    control = flayout_search_gui_control(form->fform->layout, form->glayout, cell_name);
+    control = flayout_search_gui_control(form->fform->layout, form->embeds, form->glayout, cell_name);
     if (control != NULL)
     {
         PopUp *popup = guicontrol_popup(control);
@@ -508,7 +573,7 @@ bool_t nform_get_control_str(const NForm *form, const char_t *cell_name, const c
     cassert_no_null(form->fform);
     cassert_no_null(form->glayout);
     cassert_no_null(value);
-    control = flayout_search_gui_control(form->fform->layout, form->glayout, cell_name);
+    control = flayout_search_gui_control(form->fform->layout, form->embeds, form->glayout, cell_name);
     if (control != NULL)
     {
         Edit *edit = guicontrol_edit(control);
@@ -563,7 +628,7 @@ bool_t nform_get_control_bool(const NForm *form, const char_t *cell_name, bool_t
     cassert_no_null(form->fform);
     cassert_no_null(form->glayout);
     cassert_no_null(value);
-    control = flayout_search_gui_control(form->fform->layout, form->glayout, cell_name);
+    control = flayout_search_gui_control(form->fform->layout, form->embeds, form->glayout, cell_name);
     if (control != NULL)
     {
         Button *button = guicontrol_button(control);
@@ -587,7 +652,7 @@ bool_t nform_get_control_int(const NForm *form, const char_t *cell_name, int64_t
     cassert_no_null(form->fform);
     cassert_no_null(form->glayout);
     cassert_no_null(value);
-    control = flayout_search_gui_control(form->fform->layout, form->glayout, cell_name);
+    control = flayout_search_gui_control(form->fform->layout, form->embeds, form->glayout, cell_name);
     if (control != NULL)
     {
         PopUp *popup = guicontrol_popup(control);
@@ -659,7 +724,7 @@ bool_t nform_get_control_real(const NForm *form, const char_t *cell_name, real64
     cassert_no_null(form->fform);
     cassert_no_null(form->glayout);
     cassert_no_null(value);
-    control = flayout_search_gui_control(form->fform->layout, form->glayout, cell_name);
+    control = flayout_search_gui_control(form->fform->layout, form->embeds, form->glayout, cell_name);
     if (control != NULL)
     {
         Slider *slider = guicontrol_slider(control);
@@ -706,7 +771,7 @@ bool_t nform_get_control_date(const NForm *form, const char_t *cell_name, Date *
     cassert_no_null(form->fform);
     cassert_no_null(form->glayout);
     cassert_no_null(date);
-    control = flayout_search_gui_control(form->fform->layout, form->glayout, cell_name);
+    control = flayout_search_gui_control(form->fform->layout, form->embeds, form->glayout, cell_name);
     if (control != NULL)
     {
         DateView *view = guicontrol_dateview(control);
@@ -731,7 +796,7 @@ bool_t nform_change_embedded_panel(const NForm *form, const NForm *panel_form, c
     cassert_no_null(panel_form->fform);
 
     {
-        Layout *layout = flayout_to_gui(panel_form->fform->layout, NULL, panel_resource_path, 40.f, 20.f);
+        Layout *layout = flayout_to_gui(panel_form->fform->layout, panel_form->embeds, panel_resource_path, 40.f, 20.f);
         panel = panel_create();
         panel_layout(panel, layout);
         cast(panel_form, NForm)->glayout = layout;
@@ -742,7 +807,7 @@ bool_t nform_change_embedded_panel(const NForm *form, const NForm *panel_form, c
         Layout *layout = NULL;
         uint32_t col = UINT32_MAX;
         uint32_t row = UINT32_MAX;
-        layout = flayout_search_cell_location(form->fform->layout, form->glayout, cell_name, &col, &row);
+        layout = flayout_search_cell_location(form->fform->layout, form->embeds, form->glayout, cell_name, &col, &row);
         if (layout != NULL && cell_control(layout_cell(layout, col, row)) != NULL)
         {
             layout_panel_replace(layout, panel, col, row);
@@ -761,7 +826,7 @@ bool_t nform_set_listener(NForm *form, const char_t *cell_name, Listener *listen
     cassert_no_null(form);
     cassert_no_null(form->fform);
     cassert_no_null(form->glayout);
-    control = flayout_search_gui_control(form->fform->layout, form->glayout, cell_name);
+    control = flayout_search_gui_control(form->fform->layout, form->embeds, form->glayout, cell_name);
     if (control != NULL)
     {
         Button *button = guicontrol_button(control);
@@ -802,7 +867,7 @@ bool_t nform_set_cell_visible(NForm *form, const char_t *cell_name, const bool_t
     cassert_no_null(form);
     cassert_no_null(form->fform);
     cassert_no_null(form->glayout);
-    layout = flayout_search_cell_location(form->fform->layout, form->glayout, cell_name, &col, &row);
+    layout = flayout_search_cell_location(form->fform->layout, form->embeds, form->glayout, cell_name, &col, &row);
     if (layout != NULL)
     {
         Cell *cell = layout_cell(layout, col, row);
@@ -821,7 +886,7 @@ bool_t nform_set_control_tooltip(NForm *form, const char_t *cell_name, const cha
     cassert_no_null(form);
     cassert_no_null(form->fform);
     cassert_no_null(form->glayout);
-    control = flayout_search_gui_control(form->fform->layout, form->glayout, cell_name);
+    control = flayout_search_gui_control(form->fform->layout, form->embeds, form->glayout, cell_name);
     if (control != NULL)
     {
         Button *button = guicontrol_button(control);
@@ -863,7 +928,7 @@ R2Df nform_get_control_frame(NForm *form, const char_t *cell_name, Window *windo
     cassert_no_null(form);
     cassert_no_null(form->fform);
     cassert_no_null(form->glayout);
-    control = flayout_search_gui_control(form->fform->layout, form->glayout, cell_name);
+    control = flayout_search_gui_control(form->fform->layout, form->embeds, form->glayout, cell_name);
     if (control != NULL)
     {
         R2Df frame = window_control_frame(window, control);
@@ -881,7 +946,7 @@ GuiControl *nform_get_control(const NForm *form, const char_t *cell_name)
     cassert_no_null(form);
     cassert_no_null(form->fform);
     cassert_no_null(form->glayout);
-    return flayout_search_gui_control(form->fform->layout, form->glayout, cell_name);
+    return flayout_search_gui_control(form->fform->layout, form->embeds, form->glayout, cell_name);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -892,7 +957,7 @@ TableView *nform_get_tableview(NForm *form, const char_t *cell_name)
     cassert_no_null(form);
     cassert_no_null(form->fform);
     cassert_no_null(form->glayout);
-    control = flayout_search_gui_control(form->fform->layout, form->glayout, cell_name);
+    control = flayout_search_gui_control(form->fform->layout, form->embeds, form->glayout, cell_name);
     return guicontrol_tableview(control);
 }
 
@@ -904,6 +969,6 @@ View *nform_get_view(NForm *form, const char_t *cell_name)
     cassert_no_null(form);
     cassert_no_null(form->fform);
     cassert_no_null(form->glayout);
-    control = flayout_search_gui_control(form->fform->layout, form->glayout, cell_name);
+    control = flayout_search_gui_control(form->fform->layout, form->embeds, form->glayout, cell_name);
     return guicontrol_view(control);
 }
