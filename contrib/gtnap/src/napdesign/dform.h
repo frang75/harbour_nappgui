@@ -22,6 +22,8 @@ const char_t* dform_get_description(const DForm *form);
 
 void dform_embed_paths(const DForm *form, ArrPt(String) *paths);
 
+void dform_embed_rename(DForm *form, const char_t *path, const char_t *new_path);
+
 void dform_set(DForm *form, Panel *inspect, Panel *propedit);
 
 bool_t dform_need_save(const DForm *form);

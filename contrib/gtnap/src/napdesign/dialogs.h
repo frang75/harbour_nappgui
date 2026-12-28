@@ -16,7 +16,13 @@ bool_t dialog_new_form(Window *parent, const Font *font, String **filename, Stri
 
 bool_t dialog_props_form(Window *parent, const Font *font, String **filename, String **desc);
 
-bool_t dialog_remove_form(Window *parent, const Font *font, const char_t *name);
+bool_t dialog_remove_form(Window *parent, const Font *font, const char_t *name, const ArrPt(String) *unread);
+
+void dialog_form_in_use(Window *parent, const Font *font, const char_t *name, const ArrPt(String) *users);
+
+bool_t dialog_rename_form(Window *parent, const Font *font, const char_t *name, const char_t *new_name, const ArrPt(String) *users, const ArrPt(String) *unread);
+
+void dialog_rename_error(Window *parent, const Font *font, const char_t *name, const char_t *failed_name);
 
 bool_t dialog_remove_col(Window *parent, const Font *font, const char_t *layout_name, const uint32_t col);
 

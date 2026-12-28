@@ -233,6 +233,12 @@ TEXT_REMOVE_FORM    The form '%s' will be deleted from the disk. This operation 
 TEXT_REMOVE_COL     The column '%d' of layout '%s' will be removed. Do you really want to continue?
 TEXT_REMOVE_ROW     The row '%d' of layout '%s' will be removed. Do you really want to continue?
 TEXT_FORM_REMOVE    Remove form
+TEXT_FORM_RENAME    Rename form
+TEXT_FORM_IN_USE    The form '%s' can't be deleted because it is embedded in these forms. Remove those embedded layouts first and save the changes.
+TEXT_RENAME_FORM    The form '%s' is embedded in these forms. If you rename it to '%s', they will be updated too.
+TEXT_RENAME_UNREAD  The form '%s' will be renamed to '%s'.
+TEXT_RENAME_ERROR   The form '%s' has not been renamed. The file of form '%s' can't be updated.
+TEXT_FORMS_UNREAD   These forms can't be read, so they have not been checked: %s
 TEXT_COL_REMOVE     Remove column
 TEXT_ROW_REMOVE     Remove row
 TEXT_SAVE_CHANGES   Save changes

@@ -35,6 +35,7 @@
 #include <gui/gui.h>
 #include <gui/label.h>
 #include <gui/layout.h>
+#include <gui/listbox.h>
 #include <gui/imageview.h>
 #include <gui/panel.h>
 #include <gui/popup.h>
@@ -358,6 +359,18 @@ void dialog_no_remove_row(Window *parent, const Font *font, const char_t *layout
 
 /*---------------------------------------------------------------------------*/
 
+void dialog_rename_error(Window *parent, const Font *font, const char_t *name, const char_t *failed_name)
+{
+    DialogData data = i_dialog_data();
+    Layout *layout = layout_create(1, 1);
+    String *caption = str_printf(gui_text(TEXT_RENAME_ERROR), name, failed_name);
+    i_modal_launch(parent, &data, layout, font, ERROR24_PNG, TEXT_FORM_RENAME, tc(caption), ekDBUT_ONLY_OK);
+    str_destroy(&caption);
+    i_remove_dialog_data(&data);
+}
+
+/*---------------------------------------------------------------------------*/
+
 static bool_t i_form_dialog(Window *parent, const Font *font, const char_t *caption, ResId icon_id, ResId title_id, String **filename, String **desc)
 {
     bool_t ok = FALSE;
@@ -426,10 +439,52 @@ bool_t dialog_props_form(Window *parent, const Font *font, String **filename, St
 
 /*---------------------------------------------------------------------------*/
 
-bool_t dialog_remove_form(Window *parent, const Font *font, const char_t *name)
+/* List of forms that use another one and those that could not be checked */
+static Layout *i_form_users_layout(const ArrPt(String) *users, const ArrPt(String) *unread)
+{
+    Layout *layout = layout_create(1, 2);
+    uint32_t nusers = users != NULL ? arrpt_size(users, String) : 0;
+    uint32_t nunread = unread != NULL ? arrpt_size(unread, String) : 0;
+    if (nusers > 0)
+    {
+        ListBox *list = listbox_create();
+        listbox_size(list, s2df(200, 80));
+        arrpt_foreach_const(user, users, String)
+            listbox_add_elem(list, tc(user), NULL);
+        arrpt_end()
+        layout_listbox(layout, list, 0, 0);
+    }
+
+    if (nunread > 0)
+    {
+        Label *label = label_create();
+        String *names = str_c("");
+        String *text = NULL;
+        arrpt_foreach_const(form, unread, String)
+            str_cat(&names, form_i > 0 ? ", " : "");
+            str_cat(&names, tc(form));
+        arrpt_end()
+        text = str_printf(gui_text(TEXT_FORMS_UNREAD), tc(names));
+        label_text(label, tc(text));
+        label_multiline(label, TRUE);
+        label_width(label, 200);
+        layout_label(layout, label, 0, 1);
+        str_destroy(&names);
+        str_destroy(&text);
+    }
+
+    if (nusers > 0 && nunread > 0)
+        layout_vmargin(layout, 0, 10);
+
+    return layout;
+}
+
+/*---------------------------------------------------------------------------*/
+
+bool_t dialog_remove_form(Window *parent, const Font *font, const char_t *name, const ArrPt(String) *unread)
 {
     DialogData data = i_dialog_data();
-    Layout *layout = layout_create(1, 1);
+    Layout *layout = i_form_users_layout(NULL, unread);
     String *caption = NULL;
     uint32_t ret = 0;
     caption = str_printf(gui_text(TEXT_REMOVE_FORM), name);
@@ -441,6 +496,32 @@ bool_t dialog_remove_form(Window *parent, const Font *font, const char_t *name)
         return FALSE;
     else
         return TRUE;
+}
+
+/*---------------------------------------------------------------------------*/
+
+void dialog_form_in_use(Window *parent, const Font *font, const char_t *name, const ArrPt(String) *users)
+{
+    DialogData data = i_dialog_data();
+    Layout *layout = i_form_users_layout(users, NULL);
+    String *caption = str_printf(gui_text(TEXT_FORM_IN_USE), name);
+    i_modal_launch(parent, &data, layout, font, ERROR24_PNG, TEXT_FORM_REMOVE, tc(caption), ekDBUT_ONLY_OK);
+    str_destroy(&caption);
+    i_remove_dialog_data(&data);
+}
+
+/*---------------------------------------------------------------------------*/
+
+bool_t dialog_rename_form(Window *parent, const Font *font, const char_t *name, const char_t *new_name, const ArrPt(String) *users, const ArrPt(String) *unread)
+{
+    DialogData data = i_dialog_data();
+    Layout *layout = i_form_users_layout(users, unread);
+    ResId textid = arrpt_size(users, String) > 0 ? TEXT_RENAME_FORM : TEXT_RENAME_UNREAD;
+    String *caption = str_printf(gui_text(textid), name, new_name);
+    uint32_t ret = i_modal_launch(parent, &data, layout, font, PROPS_PNG, TEXT_FORM_RENAME, tc(caption), ekDBUT_OK_CANCEL_DEF_OK);
+    str_destroy(&caption);
+    i_remove_dialog_data(&data);
+    return (bool_t)(ret == BUTTON_OK || ret == ekGUI_CLOSE_INTRO);
 }
 
 /*---------------------------------------------------------------------------*/

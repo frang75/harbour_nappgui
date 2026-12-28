@@ -1926,6 +1926,27 @@ void flayout_embed_paths(const FLayout *layout, ArrPt(String) *paths)
 
 /*---------------------------------------------------------------------------*/
 
+bool_t flayout_embed_rename(FLayout *layout, const char_t *path, const char_t *new_path)
+{
+    bool_t renamed = FALSE;
+    cassert_no_null(layout);
+    arrst_foreach(cell, layout->cells, FCell)
+        if (cell->type == ekCELL_TYPE_LAYOUT)
+        {
+            if (flayout_embed_rename(cell->widget.layout, path, new_path) == TRUE)
+                renamed = TRUE;
+        }
+        else if (cell->type == ekCELL_TYPE_EMBED && str_equ(cell->widget.embed->path, path) == TRUE)
+        {
+            str_upd(&cell->widget.embed->path, new_path);
+            renamed = TRUE;
+        }
+    arrst_end()
+    return renamed;
+}
+
+/*---------------------------------------------------------------------------*/
+
 Layout *flayout_to_gui(const FLayout *layout, const FEmbeds *embeds, const char_t *resource_path, const real32_t empty_width, const real32_t empty_height)
 {
     uint32_t ncols = 0, nrows = 0;

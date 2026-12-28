@@ -511,6 +511,20 @@ void dform_embed_paths(const DForm *form, ArrPt(String) *paths)
 
 /*---------------------------------------------------------------------------*/
 
+/* The undo frames are also updated. Otherwise, the old name would be recovered */
+void dform_embed_rename(DForm *form, const char_t *path, const char_t *new_path)
+{
+    cassert_no_null(form);
+    cassert_no_null(form->fform);
+    flayout_embed_rename(form->fform->layout, path, new_path);
+    arrst_foreach(frame, form->undo_stack, UndoFrame)
+        if (flayout_embed_rename(frame->fform->layout, path, new_path) == TRUE)
+            frame->mem = dbind_sizeof(frame->fform, FForm);
+    arrst_end()
+}
+
+/*---------------------------------------------------------------------------*/
+
 static const DSelect *i_parent_sel(const ArrSt(DSelect) *path, const DSelect *sel)
 {
     cassert_no_null(sel);
