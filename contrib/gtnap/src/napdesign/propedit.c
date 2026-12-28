@@ -199,29 +199,43 @@ static void i_OnPromoteBottom(PropData *data, Event *e)
 
 /*---------------------------------------------------------------------------*/
 
+static void i_OnPromoteCell(PropData *data, Event *e)
+{
+    cassert_no_null(data);
+    unref(e);
+    designer_promote_cell(data->app, i_promote_sel(data));
+}
+
+/*---------------------------------------------------------------------------*/
+
 static Layout *i_promote_buttons(PropData *data, const bool_t is_cell)
 {
-    Layout *layout = layout_create(4, 1);
+    Layout *layout = layout_create(5, 1);
     Button *button1 = button_flat();
     Button *button2 = button_flat();
     Button *button3 = button_flat();
     Button *button4 = button_flat();
+    Button *button5 = button_flat();
     button_image(button1, gui_image(PROMOTE_LEFT16_PNG));
     button_image(button2, gui_image(PROMOTE_RIGHT16_PNG));
     button_image(button3, gui_image(PROMOTE_TOP16_PNG));
     button_image(button4, gui_image(PROMOTE_BOTTOM16_PNG));
+    button_image(button5, gui_image(PROMOTE_CELL16_PNG));
     button_tooltip(button1, gui_text(is_cell ? TIP_CPROMOTE_LEFT : TIP_PROMOTE_LEFT));
     button_tooltip(button2, gui_text(is_cell ? TIP_CPROMOTE_RIGHT : TIP_PROMOTE_RIGHT));
     button_tooltip(button3, gui_text(is_cell ? TIP_CPROMOTE_TOP : TIP_PROMOTE_TOP));
     button_tooltip(button4, gui_text(is_cell ? TIP_CPROMOTE_BOTTOM : TIP_PROMOTE_BOTTOM));
+    button_tooltip(button5, gui_text(is_cell ? TIP_CPROMOTE_CELL : TIP_PROMOTE_CELL));
     button_OnClick(button1, listener(data, i_OnPromoteLeft, PropData));
     button_OnClick(button2, listener(data, i_OnPromoteRight, PropData));
     button_OnClick(button3, listener(data, i_OnPromoteTop, PropData));
     button_OnClick(button4, listener(data, i_OnPromoteBottom, PropData));
+    button_OnClick(button5, listener(data, i_OnPromoteCell, PropData));
     layout_button(layout, button1, 0, 0);
     layout_button(layout, button2, 1, 0);
     layout_button(layout, button3, 2, 0);
     layout_button(layout, button4, 3, 0);
+    layout_button(layout, button5, 4, 0);
     return layout;
 }
 

@@ -2448,7 +2448,34 @@ static void i_promote_cell(const DForm *form, FLayout *flayout, const uint32_t c
 
 /*---------------------------------------------------------------------------*/
 
-static bool_t i_promote(DForm *form, FLayout *top_layout, const uint32_t col, const uint32_t row, const DSelect *sel, Panel *inspect, Panel *propedit)
+/* Select the layout created by promote, through the cell that contains it */
+static void i_select_promoted(ArrSt(DSelect) *path, const FLayout *top_layout, DSelect *sel)
+{
+    DSelect *last = arrst_last(path, DSelect);
+    while (last->flayout != top_layout)
+    {
+        arrst_pop(path, NULL, DSelect);
+        last = arrst_last(path, DSelect);
+    }
+
+    if (arrst_size(path, DSelect) > 1)
+    {
+        arrst_pop(path, NULL, DSelect);
+        last = arrst_last(path, DSelect);
+    }
+    /* The new main layout is not contained in any cell */
+    else
+    {
+        last->elem = ekLAYELEM_LAYOUT;
+    }
+
+    cassert_no_null(sel);
+    *sel = *last;
+}
+
+/*---------------------------------------------------------------------------*/
+
+static bool_t i_promote(DForm *form, FLayout *top_layout, const uint32_t col, const uint32_t row, const bool_t select_top, const DSelect *sel, Panel *inspect, Panel *propedit)
 {
     bool_t is_cell = FALSE;
     cassert_no_null(form);
@@ -2504,6 +2531,9 @@ static bool_t i_promote(DForm *form, FLayout *top_layout, const uint32_t col, co
             i_path_at_mouse(form->dlayout, form->fform->layout, form->embeds, form->glayout, rect.pos.x + 1, rect.pos.y + 1, form->sel_path, &nsel);
         }
 
+        if (select_top == TRUE)
+            i_select_promoted(form->sel_path, top_layout, &nsel);
+
         /* form->sel must be updated before i_need_save(): The undo frame reads the selection rect
            and the old dlayout has been destroyed */
         form->sel = nsel;
@@ -2519,7 +2549,7 @@ static bool_t i_promote(DForm *form, FLayout *top_layout, const uint32_t col, co
 bool_t dform_OnPromoteLeft(DForm *form, const DSelect *sel, Panel *inspect, Panel *propedit)
 {
     FLayout *top_layout = flayout_create(2, 1);
-    return i_promote(form, top_layout, 0, 0, sel, inspect, propedit);
+    return i_promote(form, top_layout, 0, 0, FALSE, sel, inspect, propedit);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -2527,7 +2557,7 @@ bool_t dform_OnPromoteLeft(DForm *form, const DSelect *sel, Panel *inspect, Pane
 bool_t dform_OnPromoteRight(DForm *form, const DSelect *sel, Panel *inspect, Panel *propedit)
 {
     FLayout *top_layout = flayout_create(2, 1);
-    return i_promote(form, top_layout, 1, 0, sel, inspect, propedit);
+    return i_promote(form, top_layout, 1, 0, FALSE, sel, inspect, propedit);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -2535,7 +2565,7 @@ bool_t dform_OnPromoteRight(DForm *form, const DSelect *sel, Panel *inspect, Pan
 bool_t dform_OnPromoteTop(DForm *form, const DSelect *sel, Panel *inspect, Panel *propedit)
 {
     FLayout *top_layout = flayout_create(1, 2);
-    return i_promote(form, top_layout, 0, 0, sel, inspect, propedit);
+    return i_promote(form, top_layout, 0, 0, FALSE, sel, inspect, propedit);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -2543,7 +2573,15 @@ bool_t dform_OnPromoteTop(DForm *form, const DSelect *sel, Panel *inspect, Panel
 bool_t dform_OnPromoteBottom(DForm *form, const DSelect *sel, Panel *inspect, Panel *propedit)
 {
     FLayout *top_layout = flayout_create(1, 2);
-    return i_promote(form, top_layout, 0, 1, sel, inspect, propedit);
+    return i_promote(form, top_layout, 0, 1, FALSE, sel, inspect, propedit);
+}
+
+/*---------------------------------------------------------------------------*/
+
+bool_t dform_OnPromoteCell(DForm *form, const DSelect *sel, Panel *inspect, Panel *propedit)
+{
+    FLayout *top_layout = flayout_create(1, 1);
+    return i_promote(form, top_layout, 0, 0, TRUE, sel, inspect, propedit);
 }
 
 /*---------------------------------------------------------------------------*/

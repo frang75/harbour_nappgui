@@ -26,6 +26,8 @@ void designer_promote_top(Designer *app, const DSelect *sel);
 
 void designer_promote_bottom(Designer *app, const DSelect *sel);
 
+void designer_promote_cell(Designer *app, const DSelect *sel);
+
 const char_t *designer_folder_path(const Designer *app);
 
 ArrPt(String) *designer_embed_forms(const Designer *app);
