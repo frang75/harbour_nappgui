@@ -605,7 +605,7 @@ OSControl *_oscontrol_parent(const OSControl *control)
     cassert([cast(control, NSObject) isKindOfClass:[NSView class]] == YES);
     cassert(i_oscontrol_type(cast(control, NSView)) != ENUM_MAX(gui_type_t));
     parent = [cast(control, NSView) superview];
-    return cast(parent, OSControl);
+    return parent != nil ? _oscontrol_from_nsview(parent) : NULL;
 }
 
 /*---------------------------------------------------------------------------*/

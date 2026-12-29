@@ -130,6 +130,17 @@ void _osscrolls_visible_area(OSScrolls *scroll, uint32_t *x, uint32_t *y, uint32
 
 /*---------------------------------------------------------------------------*/
 
+void _osscrolls_max(const OSScrolls *scroll, uint32_t *x, uint32_t *y)
+{
+    cassert_no_null(scroll);
+    cassert_no_null(x);
+    cassert_no_null(y);
+    *x = (scroll->content_width > scroll->avail_width) ? (scroll->content_width - scroll->avail_width) : 0;
+    *y = (scroll->content_height > scroll->avail_height) ? (scroll->content_height - scroll->avail_height) : 0;
+}
+
+/*---------------------------------------------------------------------------*/
+
 void _osscrolls_avail_size(const OSScrolls *scroll, uint32_t *width, uint32_t *height)
 {
     cassert_no_null(scroll);

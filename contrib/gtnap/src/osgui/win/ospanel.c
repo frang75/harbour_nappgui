@@ -872,7 +872,7 @@ void _ospanel_scroll(OSPanel *panel, const int32_t x, const int32_t y)
 {
     cassert_no_null(panel);
     if (panel->scroll != NULL)
-        _osscrolls_set(panel->scroll, (uint32_t)x, (uint32_t)y, TRUE);
+        _osscrolls_set(panel->scroll, x != INT32_MAX ? (uint32_t)x : UINT32_MAX, y != INT32_MAX ? (uint32_t)y : UINT32_MAX, TRUE);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -887,4 +887,17 @@ void _ospanel_scroll_frame(const OSPanel *panel, OSFrame *rect)
     rect->top = (int32_t)y;
     rect->right = (int32_t)(x + w);
     rect->bottom = (int32_t)(y + h);
+}
+
+/*---------------------------------------------------------------------------*/
+
+void _ospanel_scroll_max(const OSPanel *panel, int32_t *x, int32_t *y)
+{
+    uint32_t max_x, max_y;
+    cassert_no_null(panel);
+    cassert_no_null(x);
+    cassert_no_null(y);
+    _osscrolls_max(panel->scroll, &max_x, &max_y);
+    *x = (int32_t)max_x;
+    *y = (int32_t)max_y;
 }

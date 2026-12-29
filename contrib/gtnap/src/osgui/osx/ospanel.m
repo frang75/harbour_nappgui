@@ -557,3 +557,18 @@ void _ospanel_scroll_frame(const OSPanel *panel, OSFrame *rect)
     rect->right = rect->left + (int32_t)frame.size.width;
     rect->bottom = rect->top + (int32_t)frame.size.height;
 }
+
+/*---------------------------------------------------------------------------*/
+
+void _ospanel_scroll_max(const OSPanel *panel, int32_t *x, int32_t *y)
+{
+    NSSize content, visible;
+    OSXPanel *lpanel = i_get_panel(panel);
+    cassert_no_null(x);
+    cassert_no_null(y);
+    cassert_no_null(lpanel->scroll);
+    content = [lpanel frame].size;
+    visible = [lpanel->scroll documentVisibleRect].size;
+    *x = content.width > visible.width ? (int32_t)(content.width - visible.width) : 0;
+    *y = content.height > visible.height ? (int32_t)(content.height - visible.height) : 0;
+}
