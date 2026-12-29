@@ -456,13 +456,51 @@ LRESULT _osgui_ncpaint(HWND hwnd, const bool_t focused, const RECT *border, HBRU
 
 /*---------------------------------------------------------------------------*/
 
+static void i_physical_to_virtual(const HWND hwnd, RECT *rect)
+{
+    MONITORINFOEXW info;
+    DEVMODEW mode;
+    ZeroMemory(&info, sizeof(info));
+    ZeroMemory(&mode, sizeof(mode));
+    info.cbSize = sizeof(info);
+    mode.dmSize = sizeof(mode);
+    if (GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), (MONITORINFO *)&info) == 0)
+        return;
+
+    if (EnumDisplaySettingsW(info.szDevice, ENUM_CURRENT_SETTINGS, &mode) == 0)
+        return;
+
+    {
+        const RECT *mon = &info.rcMonitor;
+        int vwidth = (int)(mon->right - mon->left);
+        int pwidth = (int)mode.dmPelsWidth;
+        if (pwidth > 0 && pwidth != vwidth)
+        {
+            rect->left = mon->left + MulDiv((int)(rect->left - mode.dmPosition.x), vwidth, pwidth);
+            rect->right = mon->left + MulDiv((int)(rect->right - mode.dmPosition.x), vwidth, pwidth);
+            rect->top = mon->top + MulDiv((int)(rect->top - mode.dmPosition.y), vwidth, pwidth);
+            rect->bottom = mon->top + MulDiv((int)(rect->bottom - mode.dmPosition.y), vwidth, pwidth);
+        }
+    }
+}
+
+/*---------------------------------------------------------------------------*/
+
 void _osgui_frame_without_shadows(const HWND hwnd, RECT *rect)
 {
     if (i_DwmGetWindowAttribute != NULL)
     {
         HRESULT ok = i_DwmGetWindowAttribute(hwnd, DWMWA_EXTENDED_FRAME_BOUNDS, (PVOID)rect, sizeof(RECT));
         if (ok == S_OK)
+        {
+            /*
+             * DWM always returns physical pixels. In a non DPI-aware process, Win32 works
+             * in 96 dpi virtual pixels (the same value as NAppGUI points, window->scale = 1)
+             */
+            if (_osgui_dpi_aware() == FALSE)
+                i_physical_to_virtual(hwnd, rect);
             return;
+        }
     }
 
     {
