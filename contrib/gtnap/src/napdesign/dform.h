@@ -166,6 +166,8 @@ void dform_inspect_select(DForm *form, Panel *propedit, const uint32_t row);
 
 void dform_set_need_save(DForm *form);
 
+bool_t dform_is_changed(const DForm *form);
+
 void dform_update_sel(DForm *form, const DSelect *sel);
 
 void dform_simulate(DForm *form, const char_t *form_name, Window *window);

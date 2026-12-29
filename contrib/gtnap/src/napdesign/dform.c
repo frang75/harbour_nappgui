@@ -3358,6 +3358,10 @@ static const FCell *i_parent_cell(const FLayout *flayout, const FLayout *sublayo
 void dform_cell_name(const DForm *form, FCell *fcell, const char_t *name)
 {
     cassert_no_null(fcell);
+    /* Same name: An automatic name doesn't become a user name */
+    if (str_equ(fcell->name, name) == TRUE)
+        return;
+
     if (str_empty_c(name) == TRUE)
     {
         /* Empty name: Back to automatic naming */
@@ -3806,6 +3810,17 @@ static void i_center_window(const Window *parent, Window *window)
 void dform_set_need_save(DForm *form)
 {
     i_need_save(form, TRUE);
+}
+
+/*---------------------------------------------------------------------------*/
+
+/* The form has changes not yet registered in the undo stack */
+bool_t dform_is_changed(const DForm *form)
+{
+    const UndoFrame *frame = NULL;
+    cassert_no_null(form);
+    frame = arrst_get_const(form->undo_stack, form->undo_pos, UndoFrame);
+    return !dbind_equ(form->fform, frame->fform, FForm);
 }
 
 /*---------------------------------------------------------------------------*/

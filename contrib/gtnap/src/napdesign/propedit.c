@@ -2729,7 +2729,10 @@ static void i_OnCellNameChange(PropData *data, Event *e)
 
     i_update_cell_name(data, fcell);
     designer_inspect_update(data->app);
-    dform_set_need_save(data->form);
+
+    /* The edit has lost the focus, but the name may be the same */
+    if (dform_is_changed(data->form) == TRUE)
+        dform_set_need_save(data->form);
 }
 
 /*---------------------------------------------------------------------------*/
