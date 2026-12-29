@@ -10,6 +10,13 @@
 * [Simulate Forms](#simulate-forms)
 * [Add/remove columns](#addremove-columns-and-rows)
 * [Promote cells](#promote-cells)
+    - [Wrap a cell](#wrap-a-cell)
+    - [Reduce a layout](#reduce-a-layout)
+* [Embedded layouts](#embedded-layouts)
+    - [Insert an embedded layout](#insert-an-embedded-layout)
+    - [Edit an embedded layout](#edit-an-embedded-layout)
+    - [Rename and delete embedded forms](#rename-and-delete-embedded-forms)
+    - [Files at run time](#files-at-run-time)
 * [Radio groups](#radio-groups)
 * [Select, Cut, Copy, Paste, Delete](#select-cut-copy-paste-delete)
 * [Cell names](#cell-names)
@@ -22,6 +29,7 @@
     - [Font properties](#font-properties)
     - [Layout properties](#layout-properties)
     - [Cell properties](#cell-properties)
+    - [Embedded layout properties](#embedded-layout-properties)
     - [Push Button properties](#push-button-properties)
     - [Check Box properties](#check-box-properties)
     - [Radio Button properties](#radio-button-properties)
@@ -356,6 +364,68 @@ What has really happened is that the cell `layout3` has been replaced by a new 2
 
 > **Important:** The main layout is not contained in any cell, so it is promoted from `Layout properties` (the `Promote` buttons only appear there when `Main` is selected). A new main layout is created, moving the current one to the left, right, top or bottom cell.
 
+### Wrap a cell
+
+The button ![promote_cell](images/promote_cell16.png) _Wrap this cell in a new single-cell layout_ replaces the cell with a new 1x1 layout that contains it, without leaving any free cell. It is useful to give a cell the properties that only layouts have, such as margins, border, background or group. For example, to draw a group box around a single widget:
+
+* Select the cell and press ![promote_cell](images/promote_cell16.png) in `Cell properties`. The new layout is selected.
+
+* In `Layout properties` check `Group`, write the title and set some margins.
+
+As in the rest of promotions, the cell keeps its name, content and properties. It also works with the main layout.
+
+### Reduce a layout
+
+The button ![reduce_layout](images/reduce_layout16.png) _Replace this layout with its only cell_ is the opposite operation: it removes a 1x1 layout and puts its only cell in its place. It is useful to remove the levels that are no longer needed, for example after deleting the free column created by a promotion.
+
+* The inner cell keeps its name, content and properties.
+* The properties of the removed layout (margins, group, border, background, sizes) and those of the cell that contained it (name, alignment, padding) are lost. They can be recovered with `Undo`.
+* The button is only enabled in 1x1 layouts. The main layout can be reduced only if its cell contains a sublayout, which becomes the new main layout.
+
+> **Important:** If the Harbour code uses the name of the cell that contained the layout, it will stop finding it.
+
+## Embedded layouts
+
+An embedded layout is a cell that shows the content of another form. The form is not copied: the cell only stores a reference to its `*.nfm` file. If we edit the original form, all the forms that embed it are updated. The typical case is a toolbar shared by several forms, but it can also be used to repeat the same group of fields (an address, for example) within a form.
+
+You have an example in `Embedded_layouts`, in the [demo forms](#inspect-the-demo-forms) folder. It embeds the `Toolbar` form once and the `Address` form twice.
+
+### Insert an embedded layout
+
+* Create the form to be embedded, like any other form, and save it. It must be in the same folder as the form that will contain it.
+
+* In the form that will contain it, click ![elayout](images/elayout16.png) _Embedded Layout_ in the _Widget Selector_ and then click on an empty cell.
+
+* Select the form in the dialog and press [Ok].
+
+The list does not show the forms that can't be embedded: the current form, those that contain it (directly or through other forms), those that have never been saved and those that can't be read. An embedded form can contain, in turn, other embedded layouts.
+
+### Edit an embedded layout
+
+The embedded content is shown in the canvas and in the simulation. Its cells can be selected, by clicking on them or in the _Object Inspector_, and copied, but not edited: their properties are shown disabled in the _Property Editor_. To change them, edit and save the original form.
+
+The cell that contains the embedded layout belongs to the current form, so its properties (name, alignment, padding, etc.) can be edited as usual. If the content fills the cell completely, select it in the _Object Inspector_.
+
+> **Important:** Embedded layouts are always read from disk. Changes in the original form are not visible in the forms that contain it until they are saved with `Save all forms`.
+
+If the embedded form can't be read (it does not exist, is corrupt or was created with a newer version), a red box with its name is shown instead. The reference is not lost: restore the file or select another form in [Embedded layout properties](#embedded-layout-properties).
+
+### Rename and delete embedded forms
+
+* **Rename:** If the form is embedded in others, a dialog shows which ones. By pressing [OK], the form is renamed and the references of those forms are updated and written to disk. Their other unsaved changes are kept, but not written. By pressing [Cancel] nothing is changed.
+
+* **Delete:** A form embedded in others can't be deleted. A dialog shows which forms contain it. Remove those embedded layouts first and save the changes.
+
+> **Important:** This only works when renaming or deleting from the Designer. If the file is renamed or deleted outside of it, the forms that embed it will no longer find it.
+
+### Files at run time
+
+All the embedded `*.nfm` files must be distributed with the application, in the same folder as the form that contains them. If any of them is missing, the form is not loaded. See [HBNAP_FORMS_LOAD](./HBNAP.md#hbnap_forms_load).
+
+To access the embedded cells from Harbour, see [Embedded layouts](./HBNAP.md#embedded-layouts) in HBNAP.
+
+> **Important:** The forms saved with this version of the Designer, even without embedded layouts, can't be opened by applications built with a previous version of GTNAP. Rebuild the application before distributing them.
+
 ## Radio groups
 
 Radio Buttons only make sense when they are in a group, since only one element in each group can be selected. In NAppGUI the groups are formed at the Layout level, that is, all the Radio Buttons that are in the same sublayout will belong to the same RadioGroup.
@@ -426,7 +496,7 @@ Each cell has a name, which is used to locate it at run time (from Harbour code 
 By default, the Designer assigns automatic names based on the content of the cell:
 
 * Empty cells are named `empty` (without numeric suffix). There can be many cells with this name.
-* Cells with content are named with the widget type and a number: `label1`, `edit2`, `check1`, `layout3`, etc. The number is the first one not used by another cell of the same type in the form.
+* Cells with content are named with the widget type and a number: `label1`, `edit2`, `check1`, `layout3`, `embed1`, etc. The number is the first one not used in the form, including the cells of its embedded layouts.
 * The automatic name changes if the content of the cell changes. For example, when deleting the widget the cell returns to `empty`, and when adding a different widget it receives a new name.
 * The dialog that appears when adding a widget already shows the name that the cell will receive.
 
@@ -434,7 +504,9 @@ When we write a name in `Cell properties` it becomes a user name, which is kept 
 
 > **Important:** To access a cell from code, give it a user name. Automatic names may change when editing the form (deleting, pasting or replacing widgets), so code using them could stop working without notice.
 
-* Duplicated names are allowed, but they are shown in red in the _Object Inspector_ and in the `Name` field (with the tooltip "Duplicated name"). At run time only the first cell with that name will be found.
+* The dot (`.`) can't be used in a name. It is reserved to separate the levels of a qualified name, like `billing.city_edit`. See [Cell names in HBNAP](./HBNAP.md#cell-names).
+* Duplicated names are allowed, but they are shown in red in the _Object Inspector_ and in the `Name` field. The tooltip shows the path of the first cell with the same name, for example `Duplicated name: layout2.city`.
+* A cell is also shown in red if its name is used inside an embedded layout. The names of two embedded layouts are not compared with each other, since their cells can be accessed by qualified names.
 * When pasting, cells with automatic names receive new names. Cells with user names keep them, unless they clash with an existing name; in that case they receive an automatic name.
 * Forms created with previous versions of the Designer keep all their names (`cell0`, `cell1`, ...) as user names. The automatic naming only applies to new cells. To use it in an existing cell, delete its name.
 
@@ -554,7 +626,7 @@ When a sublayout is selected, these properties are shown after the `Cell propert
 
 - **Group:** If we check, the typical border/background of GroupBoxes with native appearance will be drawn. Additionally, we can assign a title for the group. Typically, this option will flatten the previous Border/Background colors. It is advisable that these are unchecked.
 
-- **Promote:** Only in the main layout. Creates a new main layout, moving the current one to the left, right, top or bottom cell. See [Promote cells](#promote-cells). Sublayouts are promoted from `Cell properties`.
+- **Promote:** Only in the main layout. Creates a new main layout, moving the current one to the left, right, top or bottom cell, or [wrapping it](#wrap-a-cell). The last button [reduces the layout](#reduce-a-layout). See [Promote cells](#promote-cells). Sublayouts are promoted from `Cell properties`.
 
 ### Column properties (layout)
 
@@ -602,7 +674,7 @@ For each interior element of a layout (cell), a series of properties are defined
 
 - **Visible:** (On/Off). If `Off`, the cell content (widget or sublayout) will be hidden in the final form and in the simulation. The cell keeps its space in the layout, so the form structure does not change. In the Designer canvas the content is not drawn either, but the cell can still be selected (and its content edited from the "Layout design view" or the Object Inspector). By default `On`.
 
-- **Promote:** Replaces the cell by a new layout, moving the cell to the left, right, top or bottom. See [Promote cells](#promote-cells).
+- **Promote:** Replaces the cell by a new layout, moving the cell to the left, right, top or bottom, or [wrapping it](#wrap-a-cell). The last button [reduces the layout](#reduce-a-layout) contained in the cell. See [Promote cells](#promote-cells).
 
 - **Top:** (padding). Inner separation between the top edge of the cell and the element (widget) (in pixels).
 
@@ -611,6 +683,12 @@ For each interior element of a layout (cell), a series of properties are defined
 - **Bottom:** (padding). Inner separation between the bottom edge of the cell and the element (widget) (in pixels).
 
 - **Right:** (padding). Inner separation between the right border of the cell and the element (widget) (in pixels).
+
+### Embedded layout properties
+
+Shown after the `Cell properties` of a cell that contains an [embedded layout](#embedded-layouts). The `Layout properties`, `Column properties` and `Row properties` of the embedded form are shown below, disabled.
+
+- **Form:** Name of the embedded form. Press [...] to select another one.
 
 ### Push Button properties
 
