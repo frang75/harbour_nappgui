@@ -1,8 +1,8 @@
 # NAppGUI designer
 
-* [Designer overview](#napdesigner-overview)
-* [Build Designer](#build-napdesigner)
-* [Inspect demo forms](#inspect-demo-forms)
+* [Designer overview](#designer-overview)
+* [Build Designer](#build-designer)
+* [Inspect the demo forms](#inspect-the-demo-forms)
 * [Create a new form](#create-a-new-form)
     - [Space subdivision. Adding cells](#space-subdivision-adding-cells)
     - [Adding widgets](#adding-widgets)
