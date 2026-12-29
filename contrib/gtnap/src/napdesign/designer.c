@@ -1,6 +1,8 @@
 /* NAppGUI Designer Application */
 
 #include <nflib/nflib.h>
+#include <nflib/fform.h>
+#include <nflib/flayout.h>
 #include <nappgui.h>
 #include "designer.h"
 #include "res_designer.h"
@@ -14,6 +16,8 @@
 typedef struct _config_t Config;
 typedef struct _wdrawer_t WDrawer;
 typedef struct _bwidget_t BWidget;
+typedef struct _formrefs_t FormRefs;
+typedef struct _formbackup_t FormBackup;
 
 struct _config_t
 {
@@ -53,6 +57,23 @@ struct _bwidget_t
     Button *button;
     Label *label;
     bool_t opened;
+};
+
+/*---------------------------------------------------------------------------*/
+
+struct _formrefs_t
+{
+    const char_t *name;
+    ArrPt(String) *refs;
+    bool_t in_disk;
+    bool_t unread;
+    bool_t cyclic;
+};
+
+struct _formbackup_t
+{
+    String *path;
+    Buffer *data;
 };
 
 struct _designer_t
@@ -123,6 +144,8 @@ static DColors i_COLORS;
 DeclPt(DForm);
 DeclSt(BWidget);
 DeclSt(WDrawer);
+DeclSt(FormRefs);
+DeclSt(FormBackup);
 
 /*---------------------------------------------------------------------------*/
 
@@ -217,10 +240,12 @@ static void i_update_form_controls(Designer *app, const bool_t enable)
         if (app->config.sel_form != UINT32_MAX)
         {
             enable_run = TRUE;
-            enable_remove = TRUE;
             enable_rename = TRUE;
             enable_duplicate = (bool_t)(arrpt_get(app->forms, app->config.sel_form, DForm) != NULL);
         }
+
+        /* Unreadable forms can be removed (selected in list, but not in sel_form) */
+        enable_remove = (bool_t)(listbox_get_selected(app->form_list) != UINT32_MAX);
     }
 
     arrpt_foreach(form, app->forms, DForm)
@@ -244,9 +269,14 @@ static void i_update_form_controls(Designer *app, const bool_t enable)
 
 /*---------------------------------------------------------------------------*/
 
-static void i_open_form(Designer *app, const uint32_t index)
+/*
+ * Returns FALSE if the form can't be read. In this case, the form is not selected (sel_form = UINT32_MAX).
+ * user: The form has been selected by the user (show the error dialog and keep it marked in list).
+ */
+static bool_t i_open_form(Designer *app, const uint32_t index, const bool_t user)
 {
     DForm *form = NULL;
+    bool_t ok = TRUE;
     cassert_no_null(app);
     if (index != UINT32_MAX)
     {
@@ -255,31 +285,53 @@ static void i_open_form(Designer *app, const uint32_t index)
         {
             const char_t *name = i_list_text(app->form_list, index);
             String *path = str_cpath("%s/%s.%s", tc(app->config.folder_path), name, i_FILE_EXT);
+            fferror_t error = ekFFORM_CORRUPT;
             Stream *stm = NULL;
             DForm **forms = arrpt_all(app->forms, DForm);
             stm = stm_from_file(tc(path), NULL);
             if (stm != NULL)
             {
-                form = dform_read(stm, app);
+                form = dform_read(stm, app, &error);
                 stm_close(&stm);
             }
 
             forms[index] = form;
-            str_destroy(&path);
-        }
 
-        if (form != NULL)
-        {
-            bool_t can_undo = dform_can_undo(form);
-            bool_t can_redo = dform_can_redo(form);
-            dform_compose(form);
-            dform_set(form, app->inspect, app->propedit);
-            dform_origin(form, v2df(50, 50));
-            designer_undo_controls(app, can_undo, can_redo);
+            /* The form is not cached: It will be read again in the next try */
+            if (form == NULL)
+            {
+                ok = FALSE;
+                app->config.sel_form = UINT32_MAX;
+                if (user == TRUE)
+                    dialog_read_form_error(app->window, app->default_font, name, error);
+                else
+                    listbox_select(app->form_list, index, FALSE);
+            }
+
+            str_destroy(&path);
         }
     }
 
+    if (form != NULL)
+    {
+        bool_t can_undo = dform_can_undo(form);
+        bool_t can_redo = dform_can_redo(form);
+        dform_update_embeds(form);
+        dform_compose(form);
+        dform_set(form, app->inspect, app->propedit);
+        dform_origin(form, v2df(50, 50));
+        designer_undo_controls(app, can_undo, can_redo);
+    }
+    else
+    {
+        /* No form (or unreadable): Blank canvas, inspector and property editor */
+        inspect_set(app->inspect, NULL);
+        propedit_set(app->propedit, NULL, NULL, NULL, FALSE);
+        designer_undo_controls(app, FALSE, FALSE);
+    }
+
     view_update(app->canvas);
+    return ok;
 }
 
 /*---------------------------------------------------------------------------*/
@@ -317,10 +369,18 @@ static void i_init_forms(Designer *app, const char_t *path)
         n = arrpt_size(app->forms, DForm);
         if (n > 0)
         {
-            if (app->config.sel_form >= n)
-                app->config.sel_form = 0;
-            i_open_form(app, app->config.sel_form);
-            listbox_select(app->form_list, app->config.sel_form, TRUE);
+            /* UINT32_MAX: No form selected (e.g. last selected form was unreadable) */
+            if (app->config.sel_form != UINT32_MAX)
+            {
+                if (app->config.sel_form >= n)
+                    app->config.sel_form = 0;
+                if (i_open_form(app, app->config.sel_form, FALSE) == TRUE)
+                    listbox_select(app->form_list, app->config.sel_form, TRUE);
+            }
+            else
+            {
+                i_open_form(app, UINT32_MAX, FALSE);
+            }
         }
         else
         {
@@ -349,8 +409,10 @@ static void i_init_forms(Designer *app, const char_t *path)
 
 /*---------------------------------------------------------------------------*/
 
-static void i_save_forms(Designer *app)
+/* Returns TRUE if any form other than the visible one has been saved */
+static bool_t i_save_forms(Designer *app)
 {
+    bool_t others = FALSE;
     cassert_no_null(app);
     arrpt_foreach(form, app->forms, DForm)
         bool_t need_save = FALSE;
@@ -366,11 +428,14 @@ static void i_save_forms(Designer *app)
             {
                 dform_write(stm, form);
                 stm_close(&stm);
+                if (form_i != app->config.sel_form)
+                    others = TRUE;
             }
 
             str_destroy(&path);
         }
     arrpt_end()
+    return others;
 }
 
 /*---------------------------------------------------------------------------*/
@@ -393,7 +458,28 @@ static void i_OnOpenFormsClick(Designer *app, Event *e)
     {
         const char_t *folder = comwin_select_dir(app->window, gui_text(TEXT_OPEN_CAPTION), tc(app->config.folder_path));
         if (folder != NULL)
+        {
+            /* New folder: Select the first form */
+            app->config.sel_form = 0;
             i_init_forms(app, folder);
+        }
+    }
+}
+
+/*---------------------------------------------------------------------------*/
+
+/* A saved form can be embedded in the visible one */
+static void i_update_embeds(Designer *app)
+{
+    cassert_no_null(app);
+    if (app->config.sel_form != UINT32_MAX)
+    {
+        DForm *form = arrpt_get(app->forms, app->config.sel_form, DForm);
+        if (dform_update_embeds(form) == TRUE)
+        {
+            dform_set(form, app->inspect, app->propedit);
+            view_update(app->canvas);
+        }
     }
 }
 
@@ -401,7 +487,8 @@ static void i_OnOpenFormsClick(Designer *app, Event *e)
 
 static void i_OnSaveFormsClick(Designer *app, Event *e)
 {
-    i_save_forms(app);
+    if (i_save_forms(app) == TRUE)
+        i_update_embeds(app);
     i_update_form_controls(app, TRUE);
     unref(e);
 }
@@ -500,11 +587,253 @@ static void i_OnDuplicateFormClick(Designer *app, Event *e)
             arrpt_insert(app->forms, pos, cform, DForm);
             listbox_select(app->form_list, pos, TRUE);
             app->config.sel_form = pos;
-            i_open_form(app, pos);
+            i_open_form(app, pos, TRUE);
             i_update_form_controls(app, TRUE);
             str_destroy(&filename);
         }
     }
+}
+
+/*---------------------------------------------------------------------------*/
+
+static void i_remove_form_refs(FormRefs *form)
+{
+    cassert_no_null(form);
+    arrpt_destroy(&form->refs, str_destroy, String);
+}
+
+/*---------------------------------------------------------------------------*/
+
+static ArrSt(FormRefs) *i_forms_refs(const ArrPt(DForm) *dforms, const ListBox *form_list, const char_t *folder_path, const uint32_t sel_form)
+{
+    ArrSt(FormRefs) *forms = arrst_create(FormRefs);
+    arrpt_foreach_const(dform, dforms, DForm)
+        FormRefs *form = arrst_new0(forms, FormRefs);
+        String *path = NULL;
+        Stream *stm = NULL;
+        form->name = i_list_text(form_list, dform_i);
+        form->refs = arrpt_create(String);
+        form->cyclic = (bool_t)(dform_i == sel_form);
+        path = str_cpath("%s/%s.%s", folder_path, form->name, i_FILE_EXT);
+        stm = stm_from_file(tc(path), NULL);
+        if (stm != NULL)
+        {
+            FForm *fform = fform_read(stm, NULL);
+            if (fform != NULL)
+            {
+                form->in_disk = TRUE;
+                flayout_embed_paths(fform->layout, form->refs);
+                fform_destroy(&fform);
+            }
+
+            stm_close(&stm);
+        }
+
+        if (form->in_disk == FALSE)
+            form->unread = hfile_exists(tc(path), NULL);
+
+        if (dform != NULL)
+            dform_embed_paths(dform, form->refs);
+
+        str_destroy(&path);
+    arrpt_end()
+    return forms;
+}
+
+/*---------------------------------------------------------------------------*/
+
+/* Forms that embed 'name' (in disk or in memory) and forms that can't be checked */
+static void i_form_users(const ArrPt(DForm) *dforms, const ListBox *form_list, const char_t *folder_path, const char_t *name, ArrPt(String) *users, ArrPt(String) *unread)
+{
+    ArrSt(FormRefs) *forms = i_forms_refs(dforms, form_list, folder_path, UINT32_MAX);
+    arrst_foreach_const(form, forms, FormRefs)
+        if (str_equ_c(form->name, name) == FALSE)
+        {
+            bool_t used = FALSE;
+            arrpt_foreach_const(ref, form->refs, String)
+                if (str_equ(ref, name) == TRUE)
+                    used = TRUE;
+            arrpt_end()
+
+            if (used == TRUE)
+                arrpt_append(users, str_c(form->name), String);
+
+            if (form->unread == TRUE)
+                arrpt_append(unread, str_c(form->name), String);
+        }
+    arrst_end()
+    arrst_destroy(&forms, i_remove_form_refs, FormRefs);
+}
+
+/*---------------------------------------------------------------------------*/
+
+static void i_remove_backup(FormBackup *backup)
+{
+    cassert_no_null(backup);
+    str_destroy(&backup->path);
+    buffer_destroy(&backup->data);
+}
+
+/*---------------------------------------------------------------------------*/
+
+/* The file can be locked for a moment by other process (e.g. antivirus) */
+static void i_restore_backups(const ArrSt(FormBackup) *backups)
+{
+    arrst_foreach_const(backup, backups, FormBackup)
+        uint32_t i = 0;
+        while (i < 10 && hfile_from_data(tc(backup->path), buffer_const(backup->data), buffer_size(backup->data), NULL) == FALSE)
+        {
+            bthread_sleep(50);
+            i += 1;
+        }
+    arrst_end()
+}
+
+/*---------------------------------------------------------------------------*/
+
+/*
+ * Change in disk the references of one form. Only the reference: the form is read from
+ * disk, so the unsaved changes in Designer are not written.
+ */
+static bool_t i_rename_disk_refs(const char_t *pathname, const char_t *name, const char_t *new_name, ArrSt(FormBackup) *backups)
+{
+    bool_t ok = TRUE;
+    FForm *fform = NULL;
+    Stream *stm = NULL;
+
+    /* The form is only in memory */
+    if (hfile_exists(pathname, NULL) == FALSE)
+        return TRUE;
+
+    stm = stm_from_file(pathname, NULL);
+    if (stm != NULL)
+    {
+        fform = fform_read(stm, NULL);
+        stm_close(&stm);
+    }
+
+    if (fform == NULL)
+        return FALSE;
+
+    /* The reference can be only in memory */
+    if (flayout_embed_rename(fform->layout, name, new_name) == TRUE)
+    {
+        Buffer *data = hfile_buffer(pathname, NULL);
+        if (data != NULL)
+        {
+            FormBackup *backup = arrst_new0(backups, FormBackup);
+            Stream *out = stm_memory(4096);
+            backup->path = str_c(pathname);
+            backup->data = data;
+            fform_write(out, fform);
+            ok = hfile_from_data(pathname, stm_buffer(out), stm_buffer_size(out), NULL);
+            stm_close(&out);
+        }
+        else
+        {
+            ok = FALSE;
+        }
+    }
+
+    fform_destroy(&fform);
+    return ok;
+}
+
+/*---------------------------------------------------------------------------*/
+
+/*
+ * Rename the form file and all references to it in disk. The form file is the last one.
+ * If something fails, all the files are restored and 'failed_name' is the form with the error.
+ */
+static bool_t i_rename_form_files(const char_t *folder_path, const char_t *name, const char_t *new_name, const ArrPt(String) *users, String **failed_name)
+{
+    ArrSt(FormBackup) *backups = arrst_create(FormBackup);
+    bool_t ok = TRUE;
+    cassert_no_null(failed_name);
+    arrpt_foreach_const(user, users, String)
+        if (ok == TRUE)
+        {
+            String *path = str_cpath("%s/%s.%s", folder_path, tc(user), i_FILE_EXT);
+            ok = i_rename_disk_refs(tc(path), name, new_name, backups);
+            if (ok == FALSE)
+                *failed_name = str_copy(user);
+            str_destroy(&path);
+        }
+    arrpt_end()
+
+    if (ok == TRUE)
+    {
+        String *oldpath = str_cpath("%s/%s.%s", folder_path, name, i_FILE_EXT);
+        if (hfile_exists(tc(oldpath), NULL) == TRUE)
+        {
+            String *newpath = str_cpath("%s/%s.%s", folder_path, new_name, i_FILE_EXT);
+            ok = bfile_rename(tc(oldpath), tc(newpath), NULL);
+            if (ok == FALSE)
+                *failed_name = str_c(name);
+            str_destroy(&newpath);
+        }
+
+        str_destroy(&oldpath);
+    }
+
+    if (ok == FALSE)
+        i_restore_backups(backups);
+
+    arrst_destroy(&backups, i_remove_backup, FormBackup);
+    return ok;
+}
+
+/*---------------------------------------------------------------------------*/
+
+/* Opened forms (with their undo frames) and clipboard */
+static void i_rename_memory_refs(ArrPt(DForm) *dforms, DClipBoard *clipboard, const char_t *name, const char_t *new_name)
+{
+    cassert_no_null(clipboard);
+    arrpt_foreach(dform, dforms, DForm)
+        if (dform != NULL)
+            dform_embed_rename(dform, name, new_name);
+    arrpt_end()
+
+    if (clipboard->flayout != NULL)
+        flayout_embed_rename(clipboard->flayout, name, new_name);
+
+    if (clipboard->fcell != NULL)
+    {
+        FCell *fcell = clipboard->fcell;
+        if (fcell->type == ekCELL_TYPE_LAYOUT)
+            flayout_embed_rename(fcell->widget.layout, name, new_name);
+        else if (fcell->type == ekCELL_TYPE_EMBED && str_equ(fcell->widget.embed->path, name) == TRUE)
+            str_upd(&fcell->widget.embed->path, new_name);
+    }
+}
+
+/*---------------------------------------------------------------------------*/
+
+/* Returns FALSE if the user cancels or the files can't be updated */
+static bool_t i_rename_form(Designer *app, const char_t *name, const char_t *new_name)
+{
+    ArrPt(String) *users = arrpt_create(String);
+    ArrPt(String) *unread = arrpt_create(String);
+    bool_t ok = TRUE;
+    cassert_no_null(app);
+    i_form_users(app->forms, app->form_list, tc(app->config.folder_path), name, users, unread);
+    if (arrpt_size(users, String) > 0 || arrpt_size(unread, String) > 0)
+        ok = dialog_rename_form(app->window, app->default_font, name, new_name, users, unread);
+
+    if (ok == TRUE)
+    {
+        String *failed_name = NULL;
+        ok = i_rename_form_files(tc(app->config.folder_path), name, new_name, users, &failed_name);
+        if (ok == TRUE)
+            i_rename_memory_refs(app->forms, &app->clipboard, name, new_name);
+        else
+            dialog_rename_error(app->window, app->default_font, name, tc(failed_name));
+        str_destopt(&failed_name);
+    }
+
+    arrpt_destroy(&users, str_destroy, String);
+    arrpt_destroy(&unread, str_destroy, String);
+    return ok;
 }
 
 /*---------------------------------------------------------------------------*/
@@ -531,16 +860,7 @@ static void i_OnPropsFormClick(Designer *app, Event *e)
         }
         else if (i_exists_form_name(app, tc(filename)) == FALSE)
         {
-            String *oldpath = str_cpath("%s/%s.%s", tc(app->config.folder_path), name, i_FILE_EXT);
-            bool_t renamed = TRUE;
-            if (hfile_exists(tc(oldpath), NULL) == TRUE)
-            {
-                String *newpath = str_cpath("%s/%s.%s", tc(app->config.folder_path), tc(filename), i_FILE_EXT);
-                renamed = bfile_rename(tc(oldpath), tc(newpath), NULL);
-                str_destroy(&newpath);
-            }
-
-            if (renamed == TRUE)
+            if (i_rename_form(app, name, tc(filename)) == TRUE)
             {
                 bool_t with_bullet = i_with_save_mark(app->form_list, app->config.sel_form);
                 if (with_bullet == TRUE)
@@ -556,13 +876,6 @@ static void i_OnPropsFormClick(Designer *app, Event *e)
 
                 dform_description(form, tc(desc));
             }
-            else
-            {
-                /* RENAME ERROR */
-                dialog_form_name_exists(app->window, app->default_font, tc(filename));
-            }
-
-            str_destroy(&oldpath);
         }
         else
         {
@@ -633,10 +946,21 @@ static void i_OnSkeletonClick(Designer *app, Event *e)
 static void i_OnRemoveClick(Designer *app, Event *e)
 {
     const char_t *name = NULL;
+    uint32_t sel = UINT32_MAX;
+    ArrPt(String) *users = arrpt_create(String);
+    ArrPt(String) *unread = arrpt_create(String);
     cassert_no_null(app);
     unref(e);
-    name = i_list_text(app->form_list, app->config.sel_form);
-    if (dialog_remove_form(app->window, app->default_font, name) == TRUE)
+    /* Unreadable forms are selected in list, but not in app->config.sel_form */
+    sel = listbox_get_selected(app->form_list);
+    cassert(sel != UINT32_MAX);
+    name = i_list_text(app->form_list, sel);
+    i_form_users(app->forms, app->form_list, tc(app->config.folder_path), name, users, unread);
+    if (arrpt_size(users, String) > 0)
+    {
+        dialog_form_in_use(app->window, app->default_font, name, users);
+    }
+    else if (dialog_remove_form(app->window, app->default_font, name, unread) == TRUE)
     {
         String *path = str_cpath("%s/%s.%s", tc(app->config.folder_path), name, i_FILE_EXT);
         bool_t removed = TRUE;
@@ -647,14 +971,13 @@ static void i_OnRemoveClick(Designer *app, Event *e)
         if (removed == TRUE)
         {
             uint32_t n = UINT32_MAX;
-            listbox_del_elem(app->form_list, app->config.sel_form);
-            arrpt_delete(app->forms, app->config.sel_form, i_destroy_form_opt, DForm);
+            listbox_del_elem(app->form_list, sel);
+            arrpt_delete(app->forms, sel, i_destroy_form_opt, DForm);
             n = arrpt_size(app->forms, DForm);
 
             if (n > 0)
             {
-                if (app->config.sel_form >= n)
-                    app->config.sel_form = n - 1;
+                app->config.sel_form = sel < n ? sel : n - 1;
                 listbox_select(app->form_list, app->config.sel_form, TRUE);
             }
             else
@@ -662,12 +985,15 @@ static void i_OnRemoveClick(Designer *app, Event *e)
                 app->config.sel_form = UINT32_MAX;
             }
 
-            i_open_form(app, app->config.sel_form);
+            i_open_form(app, app->config.sel_form, FALSE);
             i_update_form_controls(app, TRUE);
         }
 
         str_destroy(&path);
     }
+
+    arrpt_destroy(&users, str_destroy, String);
+    arrpt_destroy(&unread, str_destroy, String);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -709,8 +1035,7 @@ static void i_OnPasteClick(Designer *app, Event *e)
     if (app->config.sel_form != UINT32_MAX)
     {
         DForm *form = arrpt_get(app->forms, app->config.sel_form, DForm);
-        bool_t ok = dform_OnPaste(form, &app->clipboard, app->inspect, app->propedit);
-        cassert_unref(ok == TRUE, ok);
+        dform_OnPaste(form, &app->clipboard, app->inspect, app->propedit);
     }
 }
 
@@ -1049,6 +1374,7 @@ static bool_t i_is_widget_drawer(const drawer_t drawer)
     case ekDRAWER_PANEL_PROPS:
     case ekDRAWER_HLINE_PROPS:
     case ekDRAWER_VLINE_PROPS:
+    case ekDRAWER_EMBED_PROPS:
         return FALSE;
     default:
         cassert_default(drawer);
@@ -1135,7 +1461,7 @@ static void i_OnFormSelect(Designer *app, Event *e)
     const EvButton *p = event_params(e, EvButton);
     cassert_no_null(app);
     app->config.sel_form = p->index;
-    i_open_form(app, app->config.sel_form);
+    i_open_form(app, app->config.sel_form, TRUE);
     i_update_form_controls(app, TRUE);
 }
 
@@ -1184,7 +1510,7 @@ static Panel *i_inspector_box(Designer *app)
 static Panel *i_propedit_box(Designer *app)
 {
     Panel *panel1 = panel_create();
-    Panel *panel2 = propedit_create(app);
+    Panel *panel2 = propedit_create(app, app->inspect);
     Layout *layout = layout_create(1, 2);
     View *header = dgui_panel_header(gui_text(TEXT_BOX_PROPEDIT), app->default_font, listener(app, i_OnShowPropEdit, Designer));
     cassert_no_null(app);
@@ -2098,10 +2424,12 @@ static Designer *i_app(void)
     i_add_drawer(app->wdrawers, ekDRAWER_TABLE_COLS_PROPS, TEXT_COLUMN_PROPS);
     i_add_drawer(app->wdrawers, ekDRAWER_PANEL_PROPS, TEXT_PANEL_PROPS);
     i_add_drawer(app->wdrawers, ekDRAWER_DATEVIEW_PROPS, TEXT_DATEVIEW_PROPS);
+    i_add_drawer(app->wdrawers, ekDRAWER_EMBED_PROPS, TEXT_EMBED_PROPS);
     i_add_widget(app->bwidgets, ekWIDGET_SELECT, TEXT_SELECT, CURSOR_PNG, ekDRAWER_WIDGET_SELECT);
     i_add_widget(app->bwidgets, ekWIDGET_VERT_LAYOUT, TEXT_VERT_LAYOUT, VLAYOUT_PNG, ekDRAWER_WIDGET_LAYOUTS);
     i_add_widget(app->bwidgets, ekWIDGET_HORZ_LAYOUT, TEXT_HORZ_LAYOUT, HLAYOUT_PNG, ekDRAWER_WIDGET_LAYOUTS);
     i_add_widget(app->bwidgets, ekWIDGET_GRID_LAYOUT, TEXT_GRID_LAYOUT, GLAYOUT_PNG, ekDRAWER_WIDGET_LAYOUTS);
+    i_add_widget(app->bwidgets, ekWIDGET_EMBED_LAYOUT, TEXT_EMBED_LAYOUT, ELAYOUT_PNG, ekDRAWER_WIDGET_LAYOUTS);
     i_add_widget(app->bwidgets, ekWIDGET_PUSH_BUTTON, TEXT_PUSH_BUTTON, PUSHBUT_PNG, ekDRAWER_WIDGET_BUTTONS);
     i_add_widget(app->bwidgets, ekWIDGET_CHECK_BUTTON, TEXT_CHECK_BOX, CHECBUT_PNG, ekDRAWER_WIDGET_BUTTONS);
     i_add_widget(app->bwidgets, ekWIDGET_RADIO_BUTTON, TEXT_RADIO_BUTTON, RADBUT_PNG, ekDRAWER_WIDGET_BUTTONS);
@@ -2140,7 +2468,7 @@ static Designer *i_create(void)
     window_title(app->window, gui_text(TEXT_APP_TITLE));
     window_OnClose(app->window, listener(app, i_OnWindowClose, Designer));
     i_apply_config(app);
-    designer_clipboard_controls(app, FALSE, FALSE);
+    designer_clipboard_controls(app, FALSE, FALSE, FALSE);
     window_show(app->window);
     osapp_menubar(app->menu, app->window);
     i_init_forms(app, tc(app->config.folder_path));
@@ -2232,14 +2560,14 @@ static bool_t i_has_clipboard(Designer *app)
 
 /*---------------------------------------------------------------------------*/
 
-void designer_clipboard_controls(Designer *app, const bool_t can_copy, const bool_t can_paste)
+void designer_clipboard_controls(Designer *app, const bool_t can_cut, const bool_t can_copy, const bool_t can_paste)
 {
     bool_t paste = can_paste && i_has_clipboard(app);
     cassert_no_null(app);
-    menuitem_enabled(app->cut_item, can_copy);
+    menuitem_enabled(app->cut_item, can_cut);
     menuitem_enabled(app->copy_item, can_copy);
     menuitem_enabled(app->paste_item, paste);
-    cell_enabled(app->cut_cell, can_copy);
+    cell_enabled(app->cut_cell, can_cut);
     cell_enabled(app->copy_cell, can_copy);
     cell_enabled(app->paste_cell, paste);
 }
@@ -2264,21 +2592,34 @@ void designer_undo_stack(Designer *app, const uint32_t size)
     if (size < 1024 * 1024)
     {
         real32_t kb = (real32_t)size / (real32_t)1024;
-        str = str_printf("%s: %.1fK", gui_text(TEXT_UNDO_STACK), kb);
+        str = str_printf("%s: %.1fK", gui_text(TEXT_UNDO_STACK), (real64_t)kb);
     }
     else if (size < 1024 * 1024 * 1024)
     {
         real32_t mb = (real32_t)size / (real32_t)(1024 * 1024);
-        str = str_printf("%s: %.1fM", gui_text(TEXT_UNDO_STACK), mb);
+        str = str_printf("%s: %.1fM", gui_text(TEXT_UNDO_STACK), (real64_t)mb);
     }
     else
     {
         real32_t gb = (real32_t)size / (real32_t)(1024 * 1024 * 1024);
-        str = str_printf("%s: %.1fG", gui_text(TEXT_UNDO_STACK), gb);
+        str = str_printf("%s: %.1fG", gui_text(TEXT_UNDO_STACK), (real64_t)gb);
     }
 
     label_text(app->undo_label, tc(str));
     str_destroy(&str);
+}
+
+/*---------------------------------------------------------------------------*/
+
+void designer_change_embed(Designer *app, const DSelect *sel)
+{
+    cassert_no_null(app);
+    if (app->config.sel_form != UINT32_MAX)
+    {
+        DForm *form = arrpt_get(app->forms, app->config.sel_form, DForm);
+        if (dform_OnChangeEmbed(form, app->window, app->inspect, app->propedit, app->default_font, sel) == TRUE)
+            view_update(app->canvas);
+    }
 }
 
 /*---------------------------------------------------------------------------*/
@@ -2335,10 +2676,106 @@ void designer_promote_bottom(Designer *app, const DSelect *sel)
 
 /*---------------------------------------------------------------------------*/
 
+void designer_promote_cell(Designer *app, const DSelect *sel)
+{
+    cassert_no_null(app);
+    if (app->config.sel_form != UINT32_MAX)
+    {
+        DForm *form = arrpt_get(app->forms, app->config.sel_form, DForm);
+        if (dform_OnPromoteCell(form, sel, app->inspect, app->propedit) == TRUE)
+            view_update(app->canvas);
+    }
+}
+
+/*---------------------------------------------------------------------------*/
+
+void designer_reduce_layout(Designer *app, const DSelect *sel)
+{
+    cassert_no_null(app);
+    if (app->config.sel_form != UINT32_MAX)
+    {
+        DForm *form = arrpt_get(app->forms, app->config.sel_form, DForm);
+        if (dform_OnReduceLayout(form, sel, app->inspect, app->propedit) == TRUE)
+            view_update(app->canvas);
+    }
+}
+
+/*---------------------------------------------------------------------------*/
+
 const char_t *designer_folder_path(const Designer *app)
 {
     cassert_no_null(app);
     return tc(app->config.folder_path);
+}
+
+/*---------------------------------------------------------------------------*/
+
+static bool_t i_refs_to_cyclic(const FormRefs *form, const ArrSt(FormRefs) *forms)
+{
+    cassert_no_null(form);
+    arrpt_foreach_const(ref, form->refs, String)
+        arrst_foreach_const(target, forms, FormRefs)
+            if (target->cyclic == TRUE && str_equ(ref, target->name) == TRUE)
+                return TRUE;
+        arrst_end()
+    arrpt_end()
+    return FALSE;
+}
+
+/*---------------------------------------------------------------------------*/
+
+/* Mark all forms that contain, at any level, the selected one */
+static void i_mark_cyclic(ArrSt(FormRefs) *forms)
+{
+    bool_t changed = TRUE;
+    while (changed == TRUE)
+    {
+        changed = FALSE;
+        arrst_foreach(form, forms, FormRefs)
+            if (form->cyclic == FALSE && i_refs_to_cyclic(form, forms) == TRUE)
+            {
+                form->cyclic = TRUE;
+                changed = TRUE;
+            }
+        arrst_end()
+    }
+}
+
+/*---------------------------------------------------------------------------*/
+
+ArrPt(String) *designer_embed_forms(const Designer *app)
+{
+    ArrPt(String) *names = arrpt_create(String);
+    ArrSt(FormRefs) *forms = NULL;
+    cassert_no_null(app);
+    forms = i_forms_refs(app->forms, app->form_list, tc(app->config.folder_path), app->config.sel_form);
+    i_mark_cyclic(forms);
+    arrst_foreach_const(form, forms, FormRefs)
+        if (form->in_disk == TRUE && form->cyclic == FALSE)
+            arrpt_append(names, str_c(form->name), String);
+    arrst_end()
+
+    arrst_destroy(&forms, i_remove_form_refs, FormRefs);
+    return names;
+}
+
+/*---------------------------------------------------------------------------*/
+
+bool_t designer_embed_cyclic(const Designer *app, const ArrPt(String) *paths)
+{
+    ArrSt(FormRefs) *forms = NULL;
+    bool_t cyclic = FALSE;
+    cassert_no_null(app);
+    forms = i_forms_refs(app->forms, app->form_list, tc(app->config.folder_path), app->config.sel_form);
+    i_mark_cyclic(forms);
+    arrpt_foreach_const(path, paths, String)
+        arrst_foreach_const(form, forms, FormRefs)
+            if (form->cyclic == TRUE && str_equ(path, form->name) == TRUE)
+                cyclic = TRUE;
+        arrst_end()
+    arrpt_end()
+    arrst_destroy(&forms, i_remove_form_refs, FormRefs);
+    return cyclic;
 }
 
 /*---------------------------------------------------------------------------*/
@@ -2374,6 +2811,18 @@ Panel *designer_drawer(Designer *app, Panel *child, const drawer_t drawer)
     cassert(wdrawer->panel == NULL);
     wdrawer->panel = dgui_drawer(gui_text(wdrawer->labelid), app->default_font, child, wdrawer->opened, listener(app, i_OnDrawerChange, Designer));
     return wdrawer->panel;
+}
+
+/*---------------------------------------------------------------------------*/
+
+void designer_drawer_open(Designer *app, const drawer_t drawer)
+{
+    WDrawer *wdrawer = NULL;
+    cassert_no_null(app);
+    wdrawer = i_find_drawer_by_type(app, drawer);
+    cassert_no_null(wdrawer);
+    cassert_no_null(wdrawer->panel);
+    dgui_drawer_open(wdrawer->panel);
 }
 
 /*---------------------------------------------------------------------------*/

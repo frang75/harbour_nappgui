@@ -27,6 +27,7 @@
 #include <nflib/fsview.h>
 #include <nflib/fhline.h>
 #include <nflib/fvline.h>
+#include <nflib/fembed.h>
 #include <gui/button.h>
 #include <gui/cell.h>
 #include <gui/comwin.h>
@@ -34,6 +35,7 @@
 #include <gui/gui.h>
 #include <gui/label.h>
 #include <gui/layout.h>
+#include <gui/listbox.h>
 #include <gui/imageview.h>
 #include <gui/panel.h>
 #include <gui/popup.h>
@@ -41,6 +43,7 @@
 #include <gui/window.h>
 #include <draw2d/image.h>
 #include <geom2d/s2d.h>
+#include <core/arrpt.h>
 #include <core/dbind.h>
 #include <core/event.h>
 #include <core/strings.h>
@@ -83,6 +86,7 @@ struct _dialogdata_t
     Button *toolbutton;
     Window *window;
     Edit *edit;
+    uint32_t selected;
 };
 
 #define BUTTON_OK 1000
@@ -312,6 +316,23 @@ void dialog_form_name_exists(Window *parent, const Font *font, const char_t *nam
 
 /*---------------------------------------------------------------------------*/
 
+void dialog_read_form_error(Window *parent, const Font *font, const char_t *name, const fferror_t error)
+{
+    DialogData data = i_dialog_data();
+    Layout *layout = layout_create(1, 1);
+    String *caption = NULL;
+    cassert(error != ekFFORM_OK);
+    if (error == ekFFORM_NEWER)
+        caption = str_printf(gui_text(TEXT_FORM_NEWER), name);
+    else
+        caption = str_printf(gui_text(TEXT_FORM_CORRUPT), name);
+    i_modal_launch(parent, &data, layout, font, ERROR24_PNG, TEXT_ERROR_READ, tc(caption), ekDBUT_ONLY_OK);
+    str_destroy(&caption);
+    i_remove_dialog_data(&data);
+}
+
+/*---------------------------------------------------------------------------*/
+
 void dialog_no_remove_col(Window *parent, const Font *font, const char_t *layout_name)
 {
     DialogData data = i_dialog_data();
@@ -332,6 +353,18 @@ void dialog_no_remove_row(Window *parent, const Font *font, const char_t *layout
     String *caption = NULL;
     caption = str_printf(gui_text(TEXT_NO_REMOVE_ROW), layout_name);
     i_modal_launch(parent, &data, layout, font, ERROR24_PNG, TEXT_REMOVE_ROWC, tc(caption), ekDBUT_ONLY_OK);
+    str_destroy(&caption);
+    i_remove_dialog_data(&data);
+}
+
+/*---------------------------------------------------------------------------*/
+
+void dialog_rename_error(Window *parent, const Font *font, const char_t *name, const char_t *failed_name)
+{
+    DialogData data = i_dialog_data();
+    Layout *layout = layout_create(1, 1);
+    String *caption = str_printf(gui_text(TEXT_RENAME_ERROR), name, failed_name);
+    i_modal_launch(parent, &data, layout, font, ERROR24_PNG, TEXT_FORM_RENAME, tc(caption), ekDBUT_ONLY_OK);
     str_destroy(&caption);
     i_remove_dialog_data(&data);
 }
@@ -406,10 +439,52 @@ bool_t dialog_props_form(Window *parent, const Font *font, String **filename, St
 
 /*---------------------------------------------------------------------------*/
 
-bool_t dialog_remove_form(Window *parent, const Font *font, const char_t *name)
+/* List of forms that use another one and those that could not be checked */
+static Layout *i_form_users_layout(const ArrPt(String) *users, const ArrPt(String) *unread)
+{
+    Layout *layout = layout_create(1, 2);
+    uint32_t nusers = users != NULL ? arrpt_size(users, String) : 0;
+    uint32_t nunread = unread != NULL ? arrpt_size(unread, String) : 0;
+    if (nusers > 0)
+    {
+        ListBox *list = listbox_create();
+        listbox_size(list, s2df(200, 80));
+        arrpt_foreach_const(user, users, String)
+            listbox_add_elem(list, tc(user), NULL);
+        arrpt_end()
+        layout_listbox(layout, list, 0, 0);
+    }
+
+    if (nunread > 0)
+    {
+        Label *label = label_create();
+        String *names = str_c("");
+        String *text = NULL;
+        arrpt_foreach_const(form, unread, String)
+            str_cat(&names, form_i > 0 ? ", " : "");
+            str_cat(&names, tc(form));
+        arrpt_end()
+        text = str_printf(gui_text(TEXT_FORMS_UNREAD), tc(names));
+        label_text(label, tc(text));
+        label_multiline(label, TRUE);
+        label_width(label, 200);
+        layout_label(layout, label, 0, 1);
+        str_destroy(&names);
+        str_destroy(&text);
+    }
+
+    if (nusers > 0 && nunread > 0)
+        layout_vmargin(layout, 0, 10);
+
+    return layout;
+}
+
+/*---------------------------------------------------------------------------*/
+
+bool_t dialog_remove_form(Window *parent, const Font *font, const char_t *name, const ArrPt(String) *unread)
 {
     DialogData data = i_dialog_data();
-    Layout *layout = layout_create(1, 1);
+    Layout *layout = i_form_users_layout(NULL, unread);
     String *caption = NULL;
     uint32_t ret = 0;
     caption = str_printf(gui_text(TEXT_REMOVE_FORM), name);
@@ -421,6 +496,32 @@ bool_t dialog_remove_form(Window *parent, const Font *font, const char_t *name)
         return FALSE;
     else
         return TRUE;
+}
+
+/*---------------------------------------------------------------------------*/
+
+void dialog_form_in_use(Window *parent, const Font *font, const char_t *name, const ArrPt(String) *users)
+{
+    DialogData data = i_dialog_data();
+    Layout *layout = i_form_users_layout(users, NULL);
+    String *caption = str_printf(gui_text(TEXT_FORM_IN_USE), name);
+    i_modal_launch(parent, &data, layout, font, ERROR24_PNG, TEXT_FORM_REMOVE, tc(caption), ekDBUT_ONLY_OK);
+    str_destroy(&caption);
+    i_remove_dialog_data(&data);
+}
+
+/*---------------------------------------------------------------------------*/
+
+bool_t dialog_rename_form(Window *parent, const Font *font, const char_t *name, const char_t *new_name, const ArrPt(String) *users, const ArrPt(String) *unread)
+{
+    DialogData data = i_dialog_data();
+    Layout *layout = i_form_users_layout(users, unread);
+    ResId textid = arrpt_size(users, String) > 0 ? TEXT_RENAME_FORM : TEXT_RENAME_UNREAD;
+    String *caption = str_printf(gui_text(textid), name, new_name);
+    uint32_t ret = i_modal_launch(parent, &data, layout, font, PROPS_PNG, TEXT_FORM_RENAME, tc(caption), ekDBUT_OK_CANCEL_DEF_OK);
+    str_destroy(&caption);
+    i_remove_dialog_data(&data);
+    return (bool_t)(ret == BUTTON_OK || ret == ekGUI_CLOSE_INTRO);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -484,6 +585,17 @@ uint8_t dialog_unsaved_changes(Window *parent, const Font *font, const char_t *c
 
 /*---------------------------------------------------------------------------*/
 
+static const char_t *i_cell_name(const DSelect *sel)
+{
+    const FCell *cell = NULL;
+    cassert_no_null(sel);
+    cell = flayout_ccell(sel->flayout, sel->col, sel->row);
+    cassert_no_null(cell);
+    return tc(cell->name);
+}
+
+/*---------------------------------------------------------------------------*/
+
 FLabel *dialog_new_label(Window *parent, const Font *font, const DSelect *sel)
 {
     DialogData data = i_dialog_data();
@@ -514,7 +626,7 @@ FLabel *dialog_new_label(Window *parent, const Font *font, const DSelect *sel)
         layout_dbind_obj(layout, flabel, FLabel);
     }
 
-    caption = str_printf(gui_text(TEXT_NEW_LABEL), sel->col, sel->row, tc(sel->flayout->name));
+    caption = str_printf(gui_text(TEXT_NEW_LABEL), i_cell_name(sel), sel->col, sel->row);
     ret = i_modal_launch(parent, &data, layout, font, LABEL_PNG, TEXT_LABEL, tc(caption), ekDBUT_OK_CANCEL_DEF_OK);
 
     if (ret != BUTTON_OK && ret != ekGUI_CLOSE_INTRO)
@@ -550,7 +662,7 @@ FButton *dialog_new_button(Window *parent, const Font *font, const DSelect *sel)
         layout_dbind_obj(layout, fbutton, FButton);
     }
 
-    caption = str_printf(gui_text(TEXT_NEW_BUTTON), sel->col, sel->row, tc(sel->flayout->name));
+    caption = str_printf(gui_text(TEXT_NEW_BUTTON), i_cell_name(sel), sel->col, sel->row);
     ret = i_modal_launch(parent, &data, layout, font, PUSHBUT_PNG, TEXT_PUSH_BUTTON, tc(caption), ekDBUT_OK_CANCEL_DEF_OK);
 
     if (ret != BUTTON_OK && ret != ekGUI_CLOSE_INTRO)
@@ -586,7 +698,7 @@ FCheck *dialog_new_check(Window *parent, const Font *font, const DSelect *sel)
         layout_dbind_obj(layout, fcheck, FCheck);
     }
 
-    caption = str_printf(gui_text(TEXT_NEW_CHECK), sel->col, sel->row, tc(sel->flayout->name));
+    caption = str_printf(gui_text(TEXT_NEW_CHECK), i_cell_name(sel), sel->col, sel->row);
     ret = i_modal_launch(parent, &data, layout, font, CHECBUT_PNG, TEXT_CHECK_BOX, tc(caption), ekDBUT_OK_CANCEL_DEF_OK);
 
     if (ret != BUTTON_OK)
@@ -622,7 +734,7 @@ FRadio *dialog_new_radio(Window *parent, const Font *font, const DSelect *sel)
         layout_dbind_obj(layout, fradio, FRadio);
     }
 
-    caption = str_printf(gui_text(TEXT_NEW_RADIO), sel->col, sel->row, tc(sel->flayout->name));
+    caption = str_printf(gui_text(TEXT_NEW_RADIO), i_cell_name(sel), sel->col, sel->row);
     ret = i_modal_launch(parent, &data, layout, font, RADBUT_PNG, TEXT_RADIO_BUTTON, tc(caption), ekDBUT_OK_CANCEL_DEF_OK);
 
     if (ret != BUTTON_OK)
@@ -733,7 +845,7 @@ FTool *dialog_new_tool(Window *parent, const Font *font, const DSelect *sel, con
         data.toolbutton = button1;
     }
 
-    caption = str_printf(gui_text(TEXT_NEW_TOOL), sel->col, sel->row, tc(sel->flayout->name));
+    caption = str_printf(gui_text(TEXT_NEW_TOOL), i_cell_name(sel), sel->col, sel->row);
     ret = i_modal_launch(parent, &data, layout1, font, TOOLBUT_PNG, TEXT_TOOL_BUTTON, tc(caption), ekDBUT_OK_CANCEL_DEF_OK);
 
     if (ret != BUTTON_OK)
@@ -818,7 +930,7 @@ FPopUp *dialog_new_popup(Window *parent, const Font *font, const DSelect *sel)
     cassert_no_null(sel);
     cassert_no_null(sel->flayout);
 
-    caption = str_printf(gui_text(TEXT_NEW_POPUP), sel->col, sel->row, tc(sel->flayout->name));
+    caption = str_printf(gui_text(TEXT_NEW_POPUP), i_cell_name(sel), sel->col, sel->row);
     ret = i_modal_launch(parent, &data, layout, font, POPUP_PNG, TEXT_POPUP_BUTTON, tc(caption), ekDBUT_OK_CANCEL_DEF_OK);
 
     if (ret != BUTTON_OK)
@@ -886,7 +998,7 @@ FEdit *dialog_new_edit(Window *parent, const Font *font, const DSelect *sel)
         layout_dbind_obj(layout1, fedit, FEdit);
     }
 
-    caption = str_printf(gui_text(TEXT_NEW_EDIT), sel->col, sel->row, tc(sel->flayout->name));
+    caption = str_printf(gui_text(TEXT_NEW_EDIT), i_cell_name(sel), sel->col, sel->row);
     ret = i_modal_launch(parent, &data, layout1, font, EDITBOX_PNG, TEXT_EDIT_BOX, tc(caption), ekDBUT_OK_CANCEL_DEF_OK);
 
     if (ret != BUTTON_OK)
@@ -940,7 +1052,7 @@ FCombo *dialog_new_combo(Window *parent, const Font *font, const DSelect *sel)
         layout_dbind_obj(layout1, fcombo, FCombo);
     }
 
-    caption = str_printf(gui_text(TEXT_NEW_COMBO), sel->col, sel->row, tc(sel->flayout->name));
+    caption = str_printf(gui_text(TEXT_NEW_COMBO), i_cell_name(sel), sel->col, sel->row);
     ret = i_modal_launch(parent, &data, layout1, font, COMBOBOX_PNG, TEXT_COMBO_BOX, tc(caption), ekDBUT_OK_CANCEL_DEF_OK);
 
     if (ret != BUTTON_OK)
@@ -975,7 +1087,7 @@ FTabs *dialog_new_tabs(Window *parent, const Font *font, const DSelect *sel)
         layout_dbind_obj(layout1, ftabs, FTabs);
     }
 
-    caption = str_printf(gui_text(TEXT_NEW_TABCTRL), sel->col, sel->row, tc(sel->flayout->name));
+    caption = str_printf(gui_text(TEXT_NEW_TABCTRL), i_cell_name(sel), sel->col, sel->row);
     ret = i_modal_launch(parent, &data, layout1, font, TABS24_PNG, TEXT_TAB_CONTROL, tc(caption), ekDBUT_OK_CANCEL_DEF_OK);
 
     if (ret != BUTTON_OK)
@@ -1017,7 +1129,7 @@ FListBox *dialog_new_listbox(Window *parent, const Font *font, const DSelect *se
         layout_dbind_obj(layout1, flistbox, FListBox);
     }
 
-    caption = str_printf(gui_text(TEXT_NEW_LISTBOX), sel->col, sel->row, tc(sel->flayout->name));
+    caption = str_printf(gui_text(TEXT_NEW_LISTBOX), i_cell_name(sel), sel->col, sel->row);
     ret = i_modal_launch(parent, &data, layout1, font, LISTVIEW_PNG, TEXT_LIST_BOX, tc(caption), ekDBUT_OK_CANCEL_DEF_OK);
 
     if (ret != BUTTON_OK)
@@ -1053,7 +1165,7 @@ FSlider *dialog_new_slider(Window *parent, const Font *font, const DSelect *sel)
         layout_dbind_obj(layout1, fslider, FSlider);
     }
 
-    caption = str_printf(gui_text(TEXT_NEW_SLIDER), sel->col, sel->row, tc(sel->flayout->name));
+    caption = str_printf(gui_text(TEXT_NEW_SLIDER), i_cell_name(sel), sel->col, sel->row);
     ret = i_modal_launch(parent, &data, layout1, font, HORSLIDER_PNG, TEXT_HORZ_SLIDER, tc(caption), ekDBUT_OK_CANCEL_DEF_OK);
 
     if (ret != BUTTON_OK)
@@ -1089,7 +1201,7 @@ FVSlider *dialog_new_vslider(Window *parent, const Font *font, const DSelect *se
         layout_dbind_obj(layout1, fvslider, FVSlider);
     }
 
-    caption = str_printf(gui_text(TEXT_NEW_VSLIDER), sel->col, sel->row, tc(sel->flayout->name));
+    caption = str_printf(gui_text(TEXT_NEW_VSLIDER), i_cell_name(sel), sel->col, sel->row);
     ret = i_modal_launch(parent, &data, layout1, font, VERSLIDER_PNG, TEXT_VERT_SLIDER, tc(caption), ekDBUT_OK_CANCEL_DEF_OK);
 
     if (ret != BUTTON_OK)
@@ -1125,7 +1237,7 @@ FProgress *dialog_new_progress(Window *parent, const Font *font, const DSelect *
         layout_dbind_obj(layout1, fprogress, FProgress);
     }
 
-    caption = str_printf(gui_text(TEXT_NEW_PROGRESS), sel->col, sel->row, tc(sel->flayout->name));
+    caption = str_printf(gui_text(TEXT_NEW_PROGRESS), i_cell_name(sel), sel->col, sel->row);
     ret = i_modal_launch(parent, &data, layout1, font, PROGRESSBAR_PNG, TEXT_PROGRESS_BAR, tc(caption), ekDBUT_OK_CANCEL_DEF_OK);
 
     if (ret != BUTTON_OK)
@@ -1167,7 +1279,7 @@ FView *dialog_new_view(Window *parent, const Font *font, const DSelect *sel)
         layout_dbind_obj(layout1, fview, FView);
     }
 
-    caption = str_printf(gui_text(TEXT_NEW_CUSTOMVIEW), sel->col, sel->row, tc(sel->flayout->name));
+    caption = str_printf(gui_text(TEXT_NEW_CUSTOMVIEW), i_cell_name(sel), sel->col, sel->row);
     ret = i_modal_launch(parent, &data, layout1, font, VIEW_PNG, TEXT_CUSTOM_VIEW, tc(caption), ekDBUT_OK_CANCEL_DEF_OK);
 
     if (ret != BUTTON_OK)
@@ -1209,7 +1321,7 @@ FSView *dialog_new_sview(Window *parent, const Font *font, const DSelect *sel)
         layout_dbind_obj(layout1, fsview, FSView);
     }
 
-    caption = str_printf(gui_text(TEXT_NEW_SCROLLVIEW), sel->col, sel->row, tc(sel->flayout->name));
+    caption = str_printf(gui_text(TEXT_NEW_SCROLLVIEW), i_cell_name(sel), sel->col, sel->row);
     ret = i_modal_launch(parent, &data, layout1, font, SVIEW_PNG, TEXT_SCROLL_VIEW, tc(caption), ekDBUT_OK_CANCEL_DEF_OK);
 
     if (ret != BUTTON_OK)
@@ -1251,7 +1363,7 @@ FText *dialog_new_text(Window *parent, const Font *font, const DSelect *sel)
         layout_dbind_obj(layout1, ftext, FText);
     }
 
-    caption = str_printf(gui_text(TEXT_NEW_TEXTVIEW), sel->col, sel->row, tc(sel->flayout->name));
+    caption = str_printf(gui_text(TEXT_NEW_TEXTVIEW), i_cell_name(sel), sel->col, sel->row);
     ret = i_modal_launch(parent, &data, layout1, font, TEXTVIEW_PNG, TEXT_TEXT_VIEW, tc(caption), ekDBUT_OK_CANCEL_DEF_OK);
 
     if (ret != BUTTON_OK)
@@ -1327,7 +1439,7 @@ FImage *dialog_new_image(Window *parent, const Font *font, const DSelect *sel, c
         data.imageview = view;
     }
 
-    caption = str_printf(gui_text(TEXT_NEW_IMAGEVIEW), sel->col, sel->row, tc(sel->flayout->name));
+    caption = str_printf(gui_text(TEXT_NEW_IMAGEVIEW), i_cell_name(sel), sel->col, sel->row);
     ret = i_modal_launch(parent, &data, layout1, font, IMAGEVIEW_PNG, TEXT_IMAGE_VIEW, tc(caption), ekDBUT_OK_CANCEL_DEF_OK);
 
     if (ret != BUTTON_OK)
@@ -1369,7 +1481,7 @@ FTable *dialog_new_table(Window *parent, const Font *font, const DSelect *sel)
         layout_dbind_obj(layout1, ftable, FTable);
     }
 
-    caption = str_printf(gui_text(TEXT_NEW_TABLEVIEW), sel->col, sel->row, tc(sel->flayout->name));
+    caption = str_printf(gui_text(TEXT_NEW_TABLEVIEW), i_cell_name(sel), sel->col, sel->row);
     ret = i_modal_launch(parent, &data, layout1, font, TABLEVIEW_PNG, TEXT_TABLE_VIEW, tc(caption), ekDBUT_OK_CANCEL_DEF_OK);
 
     if (ret != BUTTON_OK)
@@ -1405,7 +1517,7 @@ FDate *dialog_new_date(Window *parent, const Font *font, const DSelect *sel)
         layout_dbind_obj(layout1, fdate, FDate);
     }
 
-    caption = str_printf(gui_text(TEXT_NEW_DATEVIEW), sel->col, sel->row, tc(sel->flayout->name));
+    caption = str_printf(gui_text(TEXT_NEW_DATEVIEW), i_cell_name(sel), sel->col, sel->row);
     ret = i_modal_launch(parent, &data, layout1, font, DATEVIEW_PNG, TEXT_DATE_VIEW, tc(caption), ekDBUT_OK_CANCEL_DEF_OK);
 
     if (ret != BUTTON_OK)
@@ -1447,7 +1559,7 @@ FPanel *dialog_new_panel(Window *parent, const Font *font, const DSelect *sel)
         layout_dbind_obj(layout1, fpanel, FPanel);
     }
 
-    caption = str_printf(gui_text(TEXT_NEW_PANEL), sel->col, sel->row, tc(sel->flayout->name));
+    caption = str_printf(gui_text(TEXT_NEW_PANEL), i_cell_name(sel), sel->col, sel->row);
     ret = i_modal_launch(parent, &data, layout1, font, PANEL24_PNG, TEXT_PANEL, tc(caption), ekDBUT_OK_CANCEL_DEF_OK);
 
     if (ret != BUTTON_OK)
@@ -1482,7 +1594,7 @@ FHline *dialog_new_hline(Window *parent, const Font *font, const DSelect *sel)
         layout_dbind_obj(layout1, fhline, FHline);
     }
 
-    caption = str_printf(gui_text(TEXT_NEW_HLINE), sel->col, sel->row, tc(sel->flayout->name));
+    caption = str_printf(gui_text(TEXT_NEW_HLINE), i_cell_name(sel), sel->col, sel->row);
     ret = i_modal_launch(parent, &data, layout1, font, HLINE_PNG, TEXT_HORZ_LINE, tc(caption), ekDBUT_OK_CANCEL_DEF_OK);
 
     if (ret != BUTTON_OK)
@@ -1517,7 +1629,7 @@ FVline *dialog_new_vline(Window *parent, const Font *font, const DSelect *sel)
         layout_dbind_obj(layout1, fvline, FVline);
     }
 
-    caption = str_printf(gui_text(TEXT_NEW_VLINE), sel->col, sel->row, tc(sel->flayout->name));
+    caption = str_printf(gui_text(TEXT_NEW_VLINE), i_cell_name(sel), sel->col, sel->row);
     ret = i_modal_launch(parent, &data, layout1, font, VLINE_PNG, TEXT_VERT_LINE, tc(caption), ekDBUT_OK_CANCEL_DEF_OK);
 
     if (ret != BUTTON_OK)
@@ -1612,7 +1724,7 @@ static FLayout *i_dialog_new_layout(Window *parent, const Font *font, const DSel
     cassert_no_null(sel);
     cassert_no_null(sel->flayout);
     cassert_no_null(diag);
-    caption = str_printf(gui_text(TEXT_NEW_SUBLAYOUT), sel->col, sel->row, tc(sel->flayout->name));
+    caption = str_printf(gui_text(TEXT_NEW_SUBLAYOUT), i_cell_name(sel), sel->col, sel->row);
     layout_dbind_obj(grid_layout, diag, DialogLayout);
     ret = i_modal_launch(parent, &data, grid_layout, font, icon_id, header_id, tc(caption), ekDBUT_OK_CANCEL_DEF_OK);
 
@@ -1652,3 +1764,71 @@ FLayout *dialog_grid_layout(Window *parent, const Font *font, const DSelect *sel
     return i_dialog_new_layout(parent, font, sel, i_grid_layout(), GLAYOUT_PNG, TEXT_GRID_LAYOUT, &diag);
 }
 
+/*---------------------------------------------------------------------------*/
+
+static void i_OnEmbedSelect(DialogData *data, Event *e)
+{
+    const EvButton *p = event_params(e, EvButton);
+    cassert_no_null(data);
+    data->selected = p->index;
+}
+
+/*---------------------------------------------------------------------------*/
+
+FEmbed *dialog_embed_layout(Window *parent, const Font *font, const DSelect *sel, const ArrPt(String) *forms, const char_t *current)
+{
+    DialogData data = i_dialog_data();
+    FEmbed *fembed = NULL;
+    cassert_no_null(sel);
+    cassert_no_null(sel->flayout);
+
+    if (arrpt_size(forms, String) > 0)
+    {
+        Layout *layout = layout_create(2, 1);
+        Label *label = label_create();
+        PopUp *popup = popup_create();
+        String *caption = str_printf(gui_text(current == NULL ? TEXT_NEW_EMBED : TEXT_CHANGE_EMBED), i_cell_name(sel), sel->col, sel->row);
+        uint32_t ret = 0;
+        label_text(label, gui_text(TEXT_FORM));
+        data.selected = 0;
+        arrpt_foreach_const(form, forms, String)
+            popup_add_elem(popup, tc(form), NULL);
+            if (current != NULL && str_equ(form, current) == TRUE)
+                data.selected = form_i;
+        arrpt_end()
+        popup_selected(popup, data.selected);
+        popup_OnSelect(popup, listener(&data, i_OnEmbedSelect, DialogData));
+        layout_label(layout, label, 0, 0);
+        layout_popup(layout, popup, 1, 0);
+        layout_hmargin(layout, 0, i_LABEL_MARGIN);
+        layout_hexpand(layout, 1);
+        ret = i_modal_launch(parent, &data, layout, font, ELAYOUT_PNG, TEXT_EMBED_LAYOUT, tc(caption), ekDBUT_OK_CANCEL_DEF_OK);
+
+        if (ret == BUTTON_OK || ret == ekGUI_CLOSE_INTRO)
+        {
+            const String *form = arrpt_get_const(forms, data.selected, String);
+            fembed = fembed_create();
+            str_upd(&fembed->path, tc(form));
+        }
+
+        str_destroy(&caption);
+    }
+    else
+    {
+        Layout *layout = layout_create(1, 1);
+        i_modal_launch(parent, &data, layout, font, ERROR24_PNG, TEXT_EMBED_LAYOUT, gui_text(TEXT_NO_EMBED_FORMS), ekDBUT_ONLY_OK);
+    }
+
+    i_remove_dialog_data(&data);
+    return fembed;
+}
+
+/*---------------------------------------------------------------------------*/
+
+void dialog_embed_cyclic(Window *parent, const Font *font)
+{
+    DialogData data = i_dialog_data();
+    Layout *layout = layout_create(1, 1);
+    i_modal_launch(parent, &data, layout, font, ERROR24_PNG, TEXT_EMBED_LAYOUT, gui_text(TEXT_EMBED_CYCLIC), ekDBUT_ONLY_OK);
+    i_remove_dialog_data(&data);
+}

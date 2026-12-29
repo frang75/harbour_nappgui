@@ -6,6 +6,8 @@
 * [HBNAP Menu](#hbnap-menu)
 * [UTF8 based](#utf8-based)
 * [Runtime connection](#runtime-connection)
+    - [Cell names](#cell-names)
+    - [Embedded layouts](#embedded-layouts)
 * [Data binding](#data-binding)
 * [Table binding (TableView)](#table-binding-tableview)
 * [Tree binding (TableView)](#tree-binding-tableview)
@@ -146,6 +148,57 @@ HBNAP_FORMS_SET_TEXT(O_MAINWINDOW, "version", "New Versão 28.1h(b765)-S09999")
 ![hbnap3](./images/hbnap3.png)
 
 ![hbnap4](./images/hbnap4.png)
+
+### Cell names
+
+All the functions that receive a cell name accept two forms:
+
+- **Simple name:** `"city_edit"`. Looks for the cell in the whole form, at any level.
+- **Qualified name:** `"billing.city_edit"`. Each level is the name of a cell that contains a layout (a sublayout or an [embedded layout](#embedded-layouts)) and the last one is the cell to look for inside it.
+
+It is not necessary to indicate all the levels, but those indicated must exist. For example, `"billing.address.city_edit"` looks for `billing` at any level of the form, `address` at any level inside `billing` and `city_edit` at any level inside `address`.
+
+If there are several cells with the same name:
+
+- The cells of the form itself, including its sublayouts, take precedence over those of its embedded layouts. The same applies inside each embedded layout.
+- Otherwise, the first one is returned, by rows and from left to right. Moving the cells in the Designer can change which one is the first. Use qualified names to avoid it.
+- In a qualified name, each level always enters the first layout found. If the cell is not inside it, the others with the same name are not checked.
+
+> **Important:** `Main`, which the Designer shows for the main layout, is not a cell and can't be used in a qualified name.
+
+### Embedded layouts
+
+A form can show the content of other forms by means of [embedded layouts](./Designer.md#embedded-layouts), for example a toolbar shared by several forms. They are loaded with the form that contains them, so no additional code is required. Their cells are used like the rest: `HBNAP_FORMS_BIND()`, `HBNAP_FORMS_ONCLICK()`, `HBNAP_FORMS_VISIBLE()`, etc.
+
+The simple name is enough if it is not repeated. If the same form is embedded several times, use qualified names. In this example `toolbar`, `shipping` and `billing` are the cells that contain the embedded layouts, the last two with the same form:
+
+```
+LOCAL C_ERROR := ""
+LOCAL O_FORM := HBNAP_FORMS_LOAD(DIRET_FORMS() + "Embedded_layouts.nfm", DIRET_FORMS(), HBNAP_FORMS_CLOSE_ON_ESC, @C_ERROR)
+LOCAL V_SHIPPING := { "Maria Silva", "São Paulo" }
+LOCAL V_BILLING := { "João Souza", "Belo Horizonte" }
+LOCAL V_BIND := { ;
+                    {"shipping.name_edit", @V_SHIPPING[1] }, ;
+                    {"shipping.city_edit", @V_SHIPPING[2] }, ;
+                    {"billing.name_edit", @V_BILLING[1] }, ;
+                    {"billing.city_edit", @V_BILLING[2] } ;
+                }
+
+// The form, or any of its embedded layouts, can't be read
+IF Empty(O_FORM)
+    // Show C_ERROR
+    RETURN
+ENDIF
+
+HBNAP_FORMS_BIND(O_FORM, V_BIND)
+
+// There is only one toolbar. "toolbar.save_tool" is also valid
+HBNAP_FORMS_ONCLICK(O_FORM, "save_tool", {|| HBNAP_FORMS_BIND_STORE(O_FORM) })
+```
+
+The full example is in [exemplohbnap_embedded.prg](../tests/cuademo/gtnap_cualib/exemplohbnap_embedded.prg). To see it running, press `Patrimonial` in the interactive menu of the [HBNAP Examples](#hbnap-examples).
+
+> **Important:** Don't confuse them with `HBNAP_FORMS_EMBED()`, which changes the content of a Panel widget at run time. In that case the inner form is an independent form object: its cells are accessed through that object, not from the form that contains the panel.
 
 ## Data binding
 
@@ -417,7 +470,7 @@ PAR1: Timer id, as returned by HBNAP_TIMER_START().
 
 ### HBNAP_FORMS_LOAD
 
-Loads a form from a `*.nfm` file on disk. These types of files are created using NAppGUI Designer.
+Loads a form from a `*.nfm` file on disk. These types of files are created using NAppGUI Designer. The [embedded layouts](#embedded-layouts) are loaded from the same folder as the form.
 
 ```
 LOCAL O_FORM := HBNAP_FORMS_LOAD(DIRET_FORMS() + "Company_detail.nfm", DIRET_FORMS(), hb_bitOr(HBNAP_FORMS_RESIZABLE, HBNAP_FORMS_CLOSE_ON_ESC, HBNAP_FORMS_CLOSE_ON_RETURN))
@@ -425,7 +478,8 @@ LOCAL O_FORM := HBNAP_FORMS_LOAD(DIRET_FORMS() + "Company_detail.nfm", DIRET_FOR
 PAR1: Path to the file containing the form.
 PAR2: Base path for the form resources.
 PAR3: hb_bitOr() with form creation flags.
-RET: Form object.
+PAR4: (Optional) Variable by reference (@C_ERROR) that receives the cause of the error, or "" if the form has been loaded.
+RET: Form object. Empty if the form, or any of its embedded layouts, can't be loaded.
 
 # Creation flags (in hbnap.ch)
 HBNAP_FORMS_RESIZABLE       The form will be resizable. Will be ignored if HBNAP_FORMS_EMBEDDED_PANEL is set.
@@ -433,7 +487,16 @@ HBNAP_FORMS_CLOSE_ON_ESC    The form can be closed with [ESC] key. Will be ignor
 HBNAP_FORMS_CLOSE_ON_RETURN The form can be closed with [RETURN] key. Will be ignored if HBNAP_FORMS_EMBEDDED_PANEL is set.
 HBNAP_FORMS_EMBEDDED_PANEL  The form is an inner panel (embedded), not a top-level window.
 HBNAP_FORMS_POPUP           The form has no title bar (only border), like a drop-down. Its position is not stored. Use HBNAP_FORMS_ORIGIN() to place it.
+
+# Error examples
+Company_detail: file not found
+Company_detail: corrupt file
+Toolbar: created with a newer version
+Address > Country: file not found            Country is embedded in Address
+Toolbar > Buttons > Toolbar: cyclic reference
 ```
+
+Check always the returned object. If it is empty, it can't be used in any other function.
 
 ### HBNAP_FORMS_DESTROY
 
@@ -704,7 +767,7 @@ RET: .T. if the widget exists and supports tooltips.
 
 ### HBNAP_FORMS_EMBED
 
-Embeds (swaps) an interior panel into a form at run time.
+Embeds (swaps) an interior panel into a form at run time. To reuse a fixed part of the interface in several forms, see [Embedded layouts](#embedded-layouts).
 
 ```
 O_EMBEDDED := HBNAP_FORMS_LOAD(DIRET_FORMS() + "InnerPanel.nfm", DIRET_FORMS(), HBNAP_FORMS_EMBEDDED_PANEL)

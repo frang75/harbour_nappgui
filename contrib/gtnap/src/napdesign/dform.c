@@ -32,6 +32,8 @@
 #include <nflib/fsview.h>
 #include <nflib/fhline.h>
 #include <nflib/fvline.h>
+#include <nflib/fembed.h>
+#include <nflib/fembeds.h>
 #include <gui/guicontrol.h>
 #include <gui/button.h>
 #include <gui/edit.h>
@@ -54,9 +56,11 @@
 #include <gui/progress.h>
 #include <gui/view.h>
 #include <gui/window.h>
+#include <draw2d/color.h>
 #include <draw2d/image.h>
 #include <geom2d/v2d.h>
 #include <geom2d/s2d.h>
+#include <core/arrpt.h>
 #include <core/arrst.h>
 #include <core/dbind.h>
 #include <core/heap.h>
@@ -69,6 +73,13 @@
 
 typedef struct _undoframe_t UndoFrame;
 
+typedef enum _newres_t
+{
+    ekNEW_NONE,
+    ekNEW_ADDED,
+    ekNEW_CANCEL
+} newres_t;
+
 struct _undoframe_t
 {
     FForm *fform;
@@ -80,6 +91,7 @@ struct _dform_t
 {
     Designer *app;
     FForm *fform;
+    FEmbeds *embeds;
     DLayout *dlayout;
     Layout *glayout;
     Window *window;
@@ -90,8 +102,6 @@ struct _dform_t
     ArrSt(DSelect) *temp_path;
     ArrSt(DSelect) *sel_path;
     uint32_t undo_pos;
-    uint32_t layout_id;
-    uint32_t cell_id;
     bool_t need_save;
 };
 
@@ -100,6 +110,7 @@ struct _dform_t
 DeclSt(UndoFrame);
 static real32_t i_EMPTY_CELL_WIDTH = 40;
 static real32_t i_EMPTY_CELL_HEIGHT = 20;
+static const char_t *i_EMPTY_NAME = "empty";
 
 /*---------------------------------------------------------------------------*/
 
@@ -110,36 +121,166 @@ static void i_remove_undo_frame(UndoFrame *frame)
 
 /*---------------------------------------------------------------------------*/
 
-static void i_cell_obj_name(DForm *form, FLayout *flayout, const uint32_t col, const uint32_t row)
+static const char_t *i_name_prefix(const celltype_t type)
 {
-    char_t name[64];
-    FCell *fcell = flayout_cell(flayout, col, row);
-    cassert_no_null(form);
-    bstd_sprintf(name, sizeof(name), "cell%d", form->cell_id);
-    str_upd(&fcell->name, name);
-    form->cell_id += 1;
+    switch (type)
+    {
+    case ekCELL_TYPE_LABEL:
+        return "label";
+    case ekCELL_TYPE_BUTTON:
+        return "button";
+    case ekCELL_TYPE_CHECK:
+        return "check";
+    case ekCELL_TYPE_RADIO:
+        return "radio";
+    case ekCELL_TYPE_TOOL:
+        return "tool";
+    case ekCELL_TYPE_POPUP:
+        return "popup";
+    case ekCELL_TYPE_EDIT:
+        return "edit";
+    case ekCELL_TYPE_COMBO:
+        return "combo";
+    case ekCELL_TYPE_TABS:
+        return "tabs";
+    case ekCELL_TYPE_LISTBOX:
+        return "list";
+    case ekCELL_TYPE_SLIDER:
+        return "slider";
+    case ekCELL_TYPE_VSLIDER:
+        return "vslider";
+    case ekCELL_TYPE_PROGRESS:
+        return "progress";
+    case ekCELL_TYPE_VIEW:
+        return "view";
+    case ekCELL_TYPE_SCROLL_VIEW:
+        return "sview";
+    case ekCELL_TYPE_TEXT:
+        return "text";
+    case ekCELL_TYPE_IMAGE:
+        return "image";
+    case ekCELL_TYPE_TABLEVIEW:
+        return "table";
+    case ekCELL_TYPE_DATEVIEW:
+        return "date";
+    case ekCELL_TYPE_PANEL:
+        return "panel";
+    case ekCELL_TYPE_HLINE:
+        return "hline";
+    case ekCELL_TYPE_VLINE:
+        return "vline";
+    case ekCELL_TYPE_LAYOUT:
+        return "layout";
+    case ekCELL_TYPE_EMBED:
+        return "embed";
+    case ekCELL_TYPE_EMPTY:
+        return i_EMPTY_NAME;
+    default:
+        cassert_default(type);
+    }
+
+    return i_EMPTY_NAME;
 }
 
 /*---------------------------------------------------------------------------*/
 
-static void i_layout_obj_names(DForm *form, FLayout *flayout)
+static const FLayout *i_sublayout(const FEmbeds *embeds, const FCell *cell)
+{
+    cassert_no_null(cell);
+    if (cell->type == ekCELL_TYPE_LAYOUT)
+        return cell->widget.layout;
+    else if (cell->type == ekCELL_TYPE_EMBED)
+        return fembeds_layout(embeds, tc(cell->widget.embed->path));
+    else
+        return NULL;
+}
+
+/*---------------------------------------------------------------------------*/
+
+/* 'embeds' (optional): Look also inside the embedded layouts */
+static bool_t i_name_exists(const FLayout *flayout, const FEmbeds *embeds, const char_t *name, const FCell *except)
+{
+    cassert_no_null(flayout);
+    arrst_foreach_const(fcell, flayout->cells, FCell)
+        const FLayout *sublayout = i_sublayout(embeds, fcell);
+        if (fcell != except && str_equ(fcell->name, name) == TRUE)
+            return TRUE;
+
+        if (sublayout != NULL)
+        {
+            if (i_name_exists(sublayout, embeds, name, except) == TRUE)
+                return TRUE;
+        }
+    arrst_end()
+    return FALSE;
+}
+
+/*---------------------------------------------------------------------------*/
+
+/*
+ * Automatic cell naming (Designer policy, not nflib):
+ * - Empty cells: 'empty' (no suffix, can be repeated).
+ * - Cells with content: '<prefix><n>', 'n' the first free number for that prefix
+ *   (the names inside the embedded layouts are also taken into account).
+ * - Cells renamed by the user (user_name == TRUE) never change.
+ */
+static void i_cell_autoname_as(const DForm *form, FCell *fcell, const celltype_t type)
 {
     cassert_no_null(form);
+    cassert_no_null(form->fform);
+    cassert_no_null(fcell);
+    if (fcell->user_name == TRUE)
+        return;
 
+    if (type == ekCELL_TYPE_EMPTY)
     {
+        str_upd(&fcell->name, i_EMPTY_NAME);
+    }
+    else
+    {
+        const char_t *prefix = i_name_prefix(type);
         char_t name[64];
-        bstd_sprintf(name, sizeof(name), "layout%d", form->layout_id);
-        str_upd(&flayout->name, name);
-        form->layout_id += 1;
-    }
+        uint32_t n = 1;
+        for (;;)
+        {
+            bstd_sprintf(name, sizeof(name), "%s%d", prefix, n);
+            if (i_name_exists(form->fform->layout, form->embeds, name, fcell) == FALSE)
+                break;
+            n += 1;
+        }
 
-    {
-        uint32_t i, ncols = flayout_ncols(flayout);
-        uint32_t j, nrows = flayout_nrows(flayout);
-        for (j = 0; j < nrows; ++j)
-            for (i = 0; i < ncols; ++i)
-                i_cell_obj_name(form, flayout, i, j);
+        str_upd(&fcell->name, name);
     }
+}
+
+/*---------------------------------------------------------------------------*/
+
+static void i_cell_autoname(const DForm *form, FCell *fcell)
+{
+    cassert_no_null(fcell);
+    i_cell_autoname_as(form, fcell, fcell->type);
+}
+
+/*---------------------------------------------------------------------------*/
+
+static void i_cell_empty_name(FLayout *flayout, const uint32_t col, const uint32_t row)
+{
+    FCell *fcell = flayout_cell(flayout, col, row);
+    cassert_no_null(fcell);
+    str_upd(&fcell->name, i_EMPTY_NAME);
+    fcell->user_name = FALSE;
+}
+
+/*---------------------------------------------------------------------------*/
+
+/* All cells of a new layout are named 'empty' */
+static void i_layout_obj_names(FLayout *flayout)
+{
+    uint32_t i, ncols = flayout_ncols(flayout);
+    uint32_t j, nrows = flayout_nrows(flayout);
+    for (j = 0; j < nrows; ++j)
+        for (i = 0; i < ncols; ++i)
+            i_cell_empty_name(flayout, i, j);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -231,58 +372,26 @@ DForm *dform_empty(Designer *app)
     FForm *fform = fform_create();
     DForm *form = i_dform(app, &fform);
     cassert_no_null(form->fform);
-    i_layout_obj_names(form, form->fform->layout);
+    i_layout_obj_names(form->fform->layout);
     i_need_save(form, TRUE);
     return form;
 }
 
 /*---------------------------------------------------------------------------*/
 
-static uint32_t i_num_cells(const FLayout *flayout)
+DForm *dform_read(Stream *stm, Designer *app, fferror_t *error)
 {
-    uint32_t n = 0;
-    cassert_no_null(flayout);
-    n = arrst_size(flayout->cells, FCell);
-    arrst_foreach_const(fcell, flayout->cells, FCell)
-        if (fcell->type == ekCELL_TYPE_LAYOUT)
-            n += i_num_cells(fcell->widget.layout);
-    arrst_end()
-    return n;
-}
-
-/*---------------------------------------------------------------------------*/
-
-static uint32_t i_num_layouts(const FLayout *flayout)
-{
-    uint32_t n = 1;
-    cassert_no_null(flayout);
-    arrst_foreach_const(fcell, flayout->cells, FCell)
-        if (fcell->type == ekCELL_TYPE_LAYOUT)
-            n += i_num_layouts(fcell->widget.layout);
-    arrst_end()
-    return n;
-}
-
-/*---------------------------------------------------------------------------*/
-
-DForm *dform_read(Stream *stm, Designer *app)
-{
-    FForm *fform = fform_read(stm);
-    if (stm_state(stm) == ekSTOK)
+    FForm *fform = fform_read(stm, error);
+    if (fform != NULL)
     {
         DForm *form = i_dform(app, &fform);
         cassert_no_null(form);
         cassert_no_null(form->fform->layout);
-        form->cell_id = i_num_cells(form->fform->layout);
-        form->layout_id = i_num_layouts(form->fform->layout);
         i_undo_add_frame(form);
         return form;
     }
-    else
-    {
-        ptr_destopt(fform_destroy, &fform, FForm);
-        return NULL;
-    }
+
+    return NULL;
 }
 
 /*---------------------------------------------------------------------------*/
@@ -295,8 +404,6 @@ DForm *dform_copy(const DForm *form)
     fform = dbind_copy(form->fform, FForm);
     cform = i_dform(form->app, &fform);
     cassert_no_null(cform->fform->layout);
-    cform->cell_id = form->cell_id;
-    cform->layout_id = form->layout_id;
     cform->need_save = TRUE;
     i_undo_add_frame(cform);
     return cform;
@@ -309,6 +416,7 @@ void dform_destroy(DForm **form)
     cassert_no_null(form);
     cassert_no_null(*form);
     fform_destroy(&(*form)->fform);
+    ptr_destopt(fembeds_destroy, &(*form)->embeds, FEmbeds);
     arrst_destroy(&(*form)->undo_stack, i_remove_undo_frame, UndoFrame);
     arrst_destroy(&(*form)->temp_path, NULL, DSelect);
     arrst_destroy(&(*form)->sel_path, NULL, DSelect);
@@ -338,6 +446,15 @@ void dform_write(Stream *stm, DForm *form)
 
 /*---------------------------------------------------------------------------*/
 
+static void i_read_embeds(DForm *form)
+{
+    cassert_no_null(form);
+    ptr_destopt(fembeds_destroy, &form->embeds, FEmbeds);
+    form->embeds = fembeds_read(form->fform, designer_folder_path(form->app), NULL);
+}
+
+/*---------------------------------------------------------------------------*/
+
 void dform_compose(DForm *form)
 {
     cassert_no_null(form);
@@ -349,8 +466,9 @@ void dform_compose(DForm *form)
         cassert_no_null(form->fform);
         cassert(form->window == NULL);
         cassert(form->dlayout == NULL);
-        form->dlayout = dlayout_from_flayout(form->fform->layout, resource_path, colors);
-        form->glayout = flayout_to_gui(form->fform->layout, resource_path, i_EMPTY_CELL_WIDTH, i_EMPTY_CELL_HEIGHT);
+        i_read_embeds(form);
+        form->dlayout = dlayout_from_flayout(form->fform->layout, form->embeds, resource_path, colors);
+        form->glayout = flayout_to_gui(form->fform->layout, form->embeds, resource_path, i_EMPTY_CELL_WIDTH, i_EMPTY_CELL_HEIGHT);
         panel_layout(panel, form->glayout);
         form->window = window_create(ekWINDOW_TITLE | ekWINDOW_CLOSE);
         window_panel(form->window, panel);
@@ -384,11 +502,155 @@ const char_t *dform_get_description(const DForm *form)
 
 /*---------------------------------------------------------------------------*/
 
+void dform_embed_paths(const DForm *form, ArrPt(String) *paths)
+{
+    cassert_no_null(form);
+    cassert_no_null(form->fform);
+    flayout_embed_paths(form->fform->layout, paths);
+}
+
+/*---------------------------------------------------------------------------*/
+
+/* The undo frames are also updated. Otherwise, the old name would be recovered */
+void dform_embed_rename(DForm *form, const char_t *path, const char_t *new_path)
+{
+    cassert_no_null(form);
+    cassert_no_null(form->fform);
+    flayout_embed_rename(form->fform->layout, path, new_path);
+    arrst_foreach(frame, form->undo_stack, UndoFrame)
+        if (flayout_embed_rename(frame->fform->layout, path, new_path) == TRUE)
+            frame->mem = dbind_sizeof(frame->fform, FForm);
+    arrst_end()
+}
+
+/*---------------------------------------------------------------------------*/
+
+static const DSelect *i_parent_sel(const ArrSt(DSelect) *path, const DSelect *sel)
+{
+    cassert_no_null(sel);
+    arrst_foreach_const(nsel, path, DSelect)
+        if (nsel->dlayout == sel->dlayout)
+        {
+            if (nsel_i > 0)
+                return nsel - 1;
+        }
+    arrst_end()
+    return NULL;
+}
+
+/*---------------------------------------------------------------------------*/
+
+/* The selected element belongs to an embedded layout: It can't be edited here, only in its own form */
+static bool_t i_sel_in_embed(const ArrSt(DSelect) *path, const DSelect *sel)
+{
+    cassert_no_null(sel);
+    arrst_foreach_const(nsel, path, DSelect)
+        if (nsel->dlayout == sel->dlayout)
+            return FALSE;
+
+        if (nsel->elem == ekLAYELEM_CELL && flayout_ccell(nsel->flayout, nsel->col, nsel->row)->type == ekCELL_TYPE_EMBED)
+            return TRUE;
+    arrst_end()
+    return FALSE;
+}
+
+/*---------------------------------------------------------------------------*/
+
+/* Selection of the sublayout (own or embedded) contained in the selected cell */
+static bool_t i_sublayout_sel(const DForm *form, const DSelect *sel, DSelect *laysel)
+{
+    const DCell *dcell = NULL;
+    cassert_no_null(form);
+    cassert_no_null(sel);
+    cassert_no_null(laysel);
+    dcell = dlayout_cell(sel->dlayout, sel->col, sel->row);
+    cassert_no_null(dcell);
+    if (dcell->sublayout == NULL)
+        return FALSE;
+
+    /* The sublayout is in the selection path */
+    arrst_foreach_const(nsel, form->sel_path, DSelect)
+        if (nsel->dlayout == dcell->sublayout)
+        {
+            *laysel = *nsel;
+            if (laysel->elem == ekLAYELEM_CELL)
+                laysel->elem = ekLAYELEM_LAYOUT;
+            return TRUE;
+        }
+    arrst_end()
+
+    laysel->dlayout = dcell->sublayout;
+    laysel->flayout = cast(i_sublayout(form->embeds, flayout_ccell(sel->flayout, sel->col, sel->row)), FLayout);
+    laysel->glayout = layout_get_layout(sel->glayout, sel->col, sel->row);
+    laysel->elem = ekLAYELEM_LAYOUT;
+    laysel->col = 0;
+    laysel->row = 0;
+    return TRUE;
+}
+
+/*---------------------------------------------------------------------------*/
+
+/* If the selection is inside an embedded layout, select the cell that contains it */
+static void i_exit_embed(ArrSt(DSelect) *path, DSelect *sel)
+{
+    cassert_no_null(sel);
+    while (sel->dlayout != NULL && i_sel_in_embed(path, sel) == TRUE)
+    {
+        arrst_pop(path, NULL, DSelect);
+        *sel = *arrst_last_const(path, DSelect);
+    }
+}
+
+/*---------------------------------------------------------------------------*/
+
+/*
+ * Property editor shows a single node for each object:
+ * - Widget:      [Cell][Widget]                         --> cellsel
+ * - Sublayout:   [Cell][Layout][Column][Row]            --> cellsel + laysel
+ * - Embedded:    [Cell][Embedded][Layout][Column][Row]  --> cellsel + laysel (if it can be read)
+ * - Main layout: [Layout][Column][Row]                  --> laysel
+ * 'cellsel' always points to the parent layout (ekLAYELEM_CELL).
+ * 'laysel' always points to the edited layout (ekLAYELEM_LAYOUT or margins).
+ */
+static void i_propedit_set(DForm *form, Panel *propedit, const DSelect *sel)
+{
+    cassert_no_null(form);
+    cassert_no_null(sel);
+    if (sel->flayout == NULL)
+    {
+        propedit_set(propedit, form, NULL, NULL, FALSE);
+    }
+    else if (sel->elem == ekLAYELEM_CELL)
+    {
+        DSelect laysel;
+        bool_t has_layout = i_sublayout_sel(form, sel, &laysel);
+        bool_t locked = i_sel_in_embed(form->sel_path, sel);
+        propedit_set(propedit, form, sel, has_layout ? &laysel : NULL, locked);
+    }
+    else
+    {
+        /* Layout or margin selected: Main layout, sublayout or embedded layout node */
+        const DSelect *psel = NULL;
+        bool_t locked = FALSE;
+        if (sel->flayout != form->fform->layout)
+        {
+            psel = i_parent_sel(form->sel_path, sel);
+            cassert_no_null(psel);
+            cassert(psel->elem == ekLAYELEM_CELL);
+            locked = i_sel_in_embed(form->sel_path, psel);
+        }
+
+        propedit_set(propedit, form, psel, sel, locked);
+    }
+}
+
+/*---------------------------------------------------------------------------*/
+
 void dform_set(DForm *form, Panel *inspect, Panel *propedit)
 {
     cassert_no_null(form);
     inspect_set(inspect, form);
-    propedit_set(propedit, form, &form->sel);
+    i_propedit_set(form, propedit, &form->sel);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -403,9 +665,7 @@ static bool_t i_sel_equ(const DSelect *sel1, const DSelect *sel2)
     if (sel1->dlayout == NULL && sel2->dlayout == NULL)
         return TRUE;
 
-    if (sel1->elem == sel2->elem
-        && sel1->col == sel2->col
-        && sel1->row == sel2->row)
+    if (sel1->elem == sel2->elem && sel1->col == sel2->col && sel1->row == sel2->row)
         return TRUE;
     else
         return FALSE;
@@ -413,11 +673,11 @@ static bool_t i_sel_equ(const DSelect *sel1, const DSelect *sel2)
 
 /*---------------------------------------------------------------------------*/
 
-static bool_t i_path_at_mouse(DLayout *dlayout, FLayout *flayout, Layout *glayout, const real32_t mouse_x, const real32_t mouse_y, ArrSt(DSelect) *selpath, DSelect *sel)
+static bool_t i_path_at_mouse(DLayout *dlayout, FLayout *flayout, const FEmbeds *embeds, Layout *glayout, const real32_t mouse_x, const real32_t mouse_y, ArrSt(DSelect) *selpath, DSelect *sel)
 {
     cassert_no_null(sel);
     arrst_clear(selpath, NULL, DSelect);
-    dlayout_path_at_pos(dlayout, flayout, glayout, mouse_x, mouse_y, selpath);
+    dlayout_path_at_pos(dlayout, flayout, embeds, glayout, mouse_x, mouse_y, selpath);
     if (arrst_size(selpath, DSelect) > 0)
     {
         *sel = *arrst_last(selpath, DSelect);
@@ -472,7 +732,7 @@ bool_t dform_OnMove(DForm *form, const real32_t mouse_x, const real32_t mouse_y)
     bool_t equ = TRUE;
     cassert_no_null(form);
     cassert_no_null(form->fform);
-    i_path_at_mouse(form->dlayout, form->fform->layout, form->glayout, mouse_x, mouse_y, form->temp_path, &hover);
+    i_path_at_mouse(form->dlayout, form->fform->layout, form->embeds, form->glayout, mouse_x, mouse_y, form->temp_path, &hover);
     equ = i_sel_equ(&form->hover, &hover);
     form->hover = hover;
     return !equ;
@@ -482,7 +742,8 @@ bool_t dform_OnMove(DForm *form, const real32_t mouse_x, const real32_t mouse_y)
 
 static align_t i_halign(const halign_t halign)
 {
-    switch(halign) {
+    switch (halign)
+    {
     case ekHALIGN_LEFT:
         return ekLEFT;
     case ekHALIGN_CENTER:
@@ -501,7 +762,8 @@ static align_t i_halign(const halign_t halign)
 
 static align_t i_valign(const valign_t valign)
 {
-    switch(valign) {
+    switch (valign)
+    {
     case ekVALIGN_TOP:
         return ekTOP;
     case ekVALIGN_CENTER:
@@ -528,6 +790,25 @@ static void i_sel_remove_cell(const DSelect *sel)
 
 /*---------------------------------------------------------------------------*/
 
+static void i_paste_cell_name(const DForm *form, FCell *fcell)
+{
+    cassert_no_null(form);
+    cassert_no_null(fcell);
+    if (fcell->user_name == TRUE && i_name_exists(form->fform->layout, NULL, tc(fcell->name), fcell) == TRUE)
+        fcell->user_name = FALSE;
+
+    i_cell_autoname(form, fcell);
+
+    if (fcell->type == ekCELL_TYPE_LAYOUT)
+    {
+        arrst_foreach(scell, fcell->widget.layout->cells, FCell)
+            i_paste_cell_name(form, scell);
+        arrst_end()
+    }
+}
+
+/*---------------------------------------------------------------------------*/
+
 static void i_copy_cell_props(const FCell *fcell, const DSelect *sel)
 {
     FCell *sfcell = NULL;
@@ -536,6 +817,7 @@ static void i_copy_cell_props(const FCell *fcell, const DSelect *sel)
     sfcell = flayout_cell(sel->flayout, sel->col, sel->row);
     cassert(sfcell->type == fcell->type);
     str_upd(&sfcell->name, tc(fcell->name));
+    sfcell->user_name = fcell->user_name;
     sfcell->halign = fcell->halign;
     sfcell->valign = fcell->valign;
 }
@@ -583,13 +865,172 @@ static bool_t i_sel_empty_cell(const DSelect *sel)
 
 /*---------------------------------------------------------------------------*/
 
+static void i_sel_copy_path(ArrSt(DSelect) *dest, const ArrSt(DSelect) *src)
+{
+    const DSelect *all = arrst_all_const(src, DSelect);
+    uint32_t n = arrst_size(src, DSelect);
+    DSelect *ins = NULL;
+    arrst_clear(dest, NULL, DSelect);
+    ins = arrst_insert_n(dest, 0, n, DSelect);
+    bmem_copy_n(ins, all, n, DSelect);
+}
+
+/*---------------------------------------------------------------------------*/
+
+static void i_no_sel(DSelect *sel)
+{
+    cassert_no_null(sel);
+    sel->dlayout = NULL;
+    sel->flayout = NULL;
+    sel->glayout = NULL;
+    sel->elem = ENUM_MAX(layelem_t);
+    sel->col = UINT32_MAX;
+    sel->row = UINT32_MAX;
+}
+
+/*---------------------------------------------------------------------------*/
+
+static void i_destroy_visual(DForm *form)
+{
+    cassert_no_null(form);
+    if (form->window != NULL)
+    {
+        window_destroy(&form->window);
+        dlayout_destroy(&form->dlayout);
+        form->glayout = NULL;
+    }
+    else
+    {
+        cassert(form->glayout == NULL);
+        cassert(form->dlayout == NULL);
+    }
+
+    i_no_sel(&form->hover);
+}
+
+/*---------------------------------------------------------------------------*/
+
+static bool_t i_has_embeds(const FLayout *flayout)
+{
+    ArrPt(String) *paths = arrpt_create(String);
+    bool_t has = FALSE;
+    flayout_embed_paths(flayout, paths);
+    has = (bool_t)(arrpt_size(paths, String) > 0);
+    arrpt_destroy(&paths, str_destroy, String);
+    return has;
+}
+
+/*---------------------------------------------------------------------------*/
+
+static bool_t i_valid_step(const FLayout *flayout, const DSelect *sel)
+{
+    uint32_t ncols = flayout_ncols(flayout);
+    uint32_t nrows = flayout_nrows(flayout);
+    cassert_no_null(sel);
+    if (sel->elem == ekLAYELEM_CELL)
+        return (bool_t)(sel->col < ncols && sel->row < nrows);
+    else if (sel->elem == ekLAYELEM_MARGIN_COLUMN)
+        return (bool_t)(sel->col + 1 < ncols);
+    else if (sel->elem == ekLAYELEM_MARGIN_ROW)
+        return (bool_t)(sel->row + 1 < nrows);
+    else
+        return TRUE;
+}
+
+/*---------------------------------------------------------------------------*/
+
+/*
+ * Read again the embedded layouts and rebuild the visual layouts from the model.
+ * All DLayout, Layout and embedded FLayout objects are destroyed, so the selection is
+ * restored by position. If a step no longer exists, the selection ends in its layout.
+ */
+static void i_rebuild(DForm *form, DSelect *sel)
+{
+    ArrSt(DSelect) *path = arrst_create(DSelect);
+    uint32_t sel_id = UINT32_MAX;
+    FLayout *flayout = NULL;
+    DLayout *dlayout = NULL;
+    Layout *glayout = NULL;
+    cassert_no_null(form);
+    cassert_no_null(sel);
+    i_sel_copy_path(path, form->sel_path);
+    arrst_foreach(step, path, DSelect)
+        if (step->dlayout == sel->dlayout)
+        {
+            *step = *sel;
+            sel_id = step_i;
+        }
+    arrst_end()
+
+    i_destroy_visual(form);
+    dform_compose(form);
+    arrst_clear(form->sel_path, NULL, DSelect);
+    i_no_sel(sel);
+    flayout = form->fform->layout;
+    dlayout = form->dlayout;
+    glayout = form->glayout;
+
+    arrst_foreach_const(step, path, DSelect)
+        if (flayout != NULL)
+        {
+            DSelect *nstep = arrst_new(form->sel_path, DSelect);
+            *nstep = *step;
+            nstep->flayout = flayout;
+            nstep->dlayout = dlayout;
+            nstep->glayout = glayout;
+            flayout = NULL;
+
+            if (i_valid_step(nstep->flayout, step) == FALSE)
+            {
+                nstep->elem = ekLAYELEM_LAYOUT;
+                nstep->col = 0;
+                nstep->row = 0;
+            }
+            else if (step->elem == ekLAYELEM_CELL)
+            {
+                DCell *dcell = dlayout_cell(dlayout, step->col, step->row);
+                if (dcell->sublayout != NULL)
+                {
+                    const FCell *fcell = flayout_ccell(nstep->flayout, step->col, step->row);
+                    flayout = cast(i_sublayout(form->embeds, fcell), FLayout);
+                    dlayout = dcell->sublayout;
+                    glayout = layout_get_layout(glayout, step->col, step->row);
+                }
+            }
+
+            if (step_i <= sel_id)
+                *sel = *nstep;
+        }
+    arrst_end()
+
+    form->sel = *sel;
+    arrst_destroy(&path, NULL, DSelect);
+}
+
+/*---------------------------------------------------------------------------*/
+
+bool_t dform_update_embeds(DForm *form)
+{
+    cassert_no_null(form);
+    if (form->window != NULL && i_has_embeds(form->fform->layout) == TRUE)
+    {
+        i_rebuild(form, &form->sel);
+        return TRUE;
+    }
+
+    return FALSE;
+}
+
+/*---------------------------------------------------------------------------*/
+
 static void i_after_new_widget(DForm *form, Panel *inspect, Panel *propedit, DSelect *sel)
 {
     cassert_no_null(form);
     cassert_no_null(sel);
+    i_cell_autoname(form, flayout_cell(sel->flayout, sel->col, sel->row));
     i_sel_synchro_cell(sel);
     dform_compose(form);
-    propedit_set(propedit, form, sel);
+    i_propedit_set(form, propedit, sel);
     inspect_set(inspect, form);
     form->sel = *sel;
     i_need_save(form, TRUE);
@@ -848,26 +1289,491 @@ static void i_new_vline(FVline *fvline, const DSelect *sel)
 
 /*---------------------------------------------------------------------------*/
 
-static void i_new_sublayout(FLayout *fsublayout, const DSelect *sel, const char_t *folder_path, const DColors *colors)
+static void i_new_sublayout(DForm *form, FLayout *fsublayout, DSelect *sel, const char_t *folder_path, const DColors *colors)
 {
-    DLayout *dsublayout = dlayout_from_flayout(fsublayout, folder_path, colors);
-    Layout *gsublayout = flayout_to_gui(fsublayout, folder_path, i_EMPTY_CELL_WIDTH, i_EMPTY_CELL_HEIGHT);
+    cassert_no_null(form);
     cassert_no_null(sel);
-    dlayout_add_layout(sel->dlayout, dsublayout, sel->col, sel->row);
     flayout_add_layout(sel->flayout, fsublayout, sel->col, sel->row);
-    layout_layout(sel->glayout, gsublayout, sel->col, sel->row);
+    if (i_has_embeds(fsublayout) == TRUE)
+    {
+        i_rebuild(form, sel);
+    }
+    else
+    {
+        DLayout *dsublayout = dlayout_from_flayout(fsublayout, NULL, folder_path, colors);
+        Layout *gsublayout = flayout_to_gui(fsublayout, NULL, folder_path, i_EMPTY_CELL_WIDTH, i_EMPTY_CELL_HEIGHT);
+        dlayout_add_layout(sel->dlayout, dsublayout, sel->col, sel->row);
+        layout_layout(sel->glayout, gsublayout, sel->col, sel->row);
+    }
 }
 
 /*---------------------------------------------------------------------------*/
 
-static void i_sel_copy_path(ArrSt(DSelect) *dest, const ArrSt(DSelect) *src)
+static void i_new_embed(DForm *form, FEmbed *fembed, DSelect *sel)
 {
-    const DSelect *all = arrst_all_const(src, DSelect);
-    uint32_t n = arrst_size(src, DSelect);
-    DSelect *ins = NULL;
-    arrst_clear(dest, NULL, DSelect);
-    ins = arrst_insert_n(dest, 0, n, DSelect);
-    bmem_copy_n(ins, all, n, DSelect);
+    cassert_no_null(sel);
+    flayout_add_embed(sel->flayout, fembed, sel->col, sel->row);
+    i_rebuild(form, sel);
+}
+
+/*---------------------------------------------------------------------------*/
+
+static celltype_t i_widget_celltype(const widget_t widget)
+{
+    switch (widget)
+    {
+    case ekWIDGET_LABEL:
+        return ekCELL_TYPE_LABEL;
+    case ekWIDGET_PUSH_BUTTON:
+        return ekCELL_TYPE_BUTTON;
+    case ekWIDGET_CHECK_BUTTON:
+        return ekCELL_TYPE_CHECK;
+    case ekWIDGET_RADIO_BUTTON:
+        return ekCELL_TYPE_RADIO;
+    case ekWIDGET_TOOL_BUTTON:
+        return ekCELL_TYPE_TOOL;
+    case ekWIDGET_POPUP:
+        return ekCELL_TYPE_POPUP;
+    case ekWIDGET_EDITBOX:
+        return ekCELL_TYPE_EDIT;
+    case ekWIDGET_COMBOBOX:
+        return ekCELL_TYPE_COMBO;
+    case ekWIDGET_TABS:
+        return ekCELL_TYPE_TABS;
+    case ekWIDGET_LISTBOX:
+        return ekCELL_TYPE_LISTBOX;
+    case ekWIDGET_HORZ_SLIDER:
+        return ekCELL_TYPE_SLIDER;
+    case ekWIDGET_VERT_SLIDER:
+        return ekCELL_TYPE_VSLIDER;
+    case ekWIDGET_PROGRESS:
+        return ekCELL_TYPE_PROGRESS;
+    case ekWIDGET_CUSTOMVIEW:
+        return ekCELL_TYPE_VIEW;
+    case ekWIDGET_SCROLLVIEW:
+        return ekCELL_TYPE_SCROLL_VIEW;
+    case ekWIDGET_TEXTVIEW:
+        return ekCELL_TYPE_TEXT;
+    case ekWIDGET_IMAGEVIEW:
+        return ekCELL_TYPE_IMAGE;
+    case ekWIDGET_TABLEVIEW:
+        return ekCELL_TYPE_TABLEVIEW;
+    case ekWIDGET_DATEVIEW:
+        return ekCELL_TYPE_DATEVIEW;
+    case ekWIDGET_PANEL:
+        return ekCELL_TYPE_PANEL;
+    case ekWIDGET_HORZ_LINE:
+        return ekCELL_TYPE_HLINE;
+    case ekWIDGET_VERT_LINE:
+        return ekCELL_TYPE_VLINE;
+    case ekWIDGET_VERT_LAYOUT:
+    case ekWIDGET_HORZ_LAYOUT:
+    case ekWIDGET_GRID_LAYOUT:
+        return ekCELL_TYPE_LAYOUT;
+    case ekWIDGET_EMBED_LAYOUT:
+        return ekCELL_TYPE_EMBED;
+    case ekWIDGET_SELECT:
+        break;
+    default:
+        cassert_default(widget);
+    }
+
+    return ekCELL_TYPE_EMPTY;
+}
+
+/*---------------------------------------------------------------------------*/
+
+static newres_t i_new_widget(DForm *form, Window *window, Panel *inspect, Panel *propedit, const Font *font, const widget_t widget, DSelect *sel)
+{
+    const char_t *folder_path = NULL;
+    const DColors *colors = NULL;
+    cassert_no_null(form);
+    cassert_no_null(form->dlayout);
+    cassert_no_null(sel);
+    folder_path = designer_folder_path(form->app);
+    colors = designer_colors(form->app);
+    switch (widget)
+    {
+    case ekWIDGET_SELECT:
+        break;
+
+    case ekWIDGET_LABEL:
+    {
+        FLabel *flabel = dialog_new_label(window, font, sel);
+        if (flabel != NULL)
+        {
+            i_new_label(flabel, sel);
+            i_after_new_widget(form, inspect, propedit, sel);
+            return ekNEW_ADDED;
+        }
+        else
+        {
+            return ekNEW_CANCEL;
+        }
+    }
+
+    case ekWIDGET_PUSH_BUTTON:
+    {
+        FButton *fbutton = dialog_new_button(window, font, sel);
+        if (fbutton != NULL)
+        {
+            i_new_button(fbutton, sel);
+            i_after_new_widget(form, inspect, propedit, sel);
+            return ekNEW_ADDED;
+        }
+        else
+        {
+            return ekNEW_CANCEL;
+        }
+    }
+
+    case ekWIDGET_CHECK_BUTTON:
+    {
+        FCheck *fcheck = dialog_new_check(window, font, sel);
+        if (fcheck != NULL)
+        {
+            i_new_check(fcheck, sel);
+            i_after_new_widget(form, inspect, propedit, sel);
+            return ekNEW_ADDED;
+        }
+        else
+        {
+            return ekNEW_CANCEL;
+        }
+    }
+
+    case ekWIDGET_RADIO_BUTTON:
+    {
+        FRadio *fradio = dialog_new_radio(window, font, sel);
+        if (fradio != NULL)
+        {
+            i_new_radio(fradio, sel);
+            i_after_new_widget(form, inspect, propedit, sel);
+            return ekNEW_ADDED;
+        }
+        else
+        {
+            return ekNEW_CANCEL;
+        }
+    }
+
+    case ekWIDGET_TOOL_BUTTON:
+    {
+        FTool *ftool = dialog_new_tool(window, font, sel, folder_path);
+        if (ftool != NULL)
+        {
+            i_new_tool(ftool, sel, folder_path, colors);
+            i_after_new_widget(form, inspect, propedit, sel);
+            return ekNEW_ADDED;
+        }
+        else
+        {
+            return ekNEW_CANCEL;
+        }
+    }
+
+    case ekWIDGET_POPUP:
+    {
+        FPopUp *fpopup = dialog_new_popup(window, font, sel);
+        if (fpopup != NULL)
+        {
+            i_new_popup(fpopup, sel, folder_path, colors);
+            i_after_new_widget(form, inspect, propedit, sel);
+            return ekNEW_ADDED;
+        }
+        else
+        {
+            return ekNEW_CANCEL;
+        }
+    }
+
+    case ekWIDGET_EDITBOX:
+    {
+        FEdit *fedit = dialog_new_edit(window, font, sel);
+        if (fedit != NULL)
+        {
+            i_new_edit(fedit, sel);
+            i_after_new_widget(form, inspect, propedit, sel);
+            return ekNEW_ADDED;
+        }
+        else
+        {
+            return ekNEW_CANCEL;
+        }
+    }
+
+    case ekWIDGET_COMBOBOX:
+    {
+        FCombo *fcombo = dialog_new_combo(window, font, sel);
+        if (fcombo != NULL)
+        {
+            i_new_combo(fcombo, sel);
+            i_after_new_widget(form, inspect, propedit, sel);
+            return ekNEW_ADDED;
+        }
+        else
+        {
+            return ekNEW_CANCEL;
+        }
+    }
+
+    case ekWIDGET_TABS:
+    {
+        FTabs *ftabs = dialog_new_tabs(window, font, sel);
+        if (ftabs != NULL)
+        {
+            i_new_tabs(ftabs, sel, folder_path, colors);
+            i_after_new_widget(form, inspect, propedit, sel);
+            return ekNEW_ADDED;
+        }
+        else
+        {
+            return ekNEW_CANCEL;
+        }
+    }
+
+    case ekWIDGET_LISTBOX:
+    {
+        FListBox *flistbox = dialog_new_listbox(window, font, sel);
+        if (flistbox != NULL)
+        {
+            i_new_listbox(flistbox, sel, folder_path, colors);
+            i_after_new_widget(form, inspect, propedit, sel);
+            return ekNEW_ADDED;
+        }
+        else
+        {
+            return ekNEW_CANCEL;
+        }
+    }
+
+    case ekWIDGET_HORZ_SLIDER:
+    {
+        FSlider *fslider = dialog_new_slider(window, font, sel);
+        if (fslider != NULL)
+        {
+            i_new_slider(fslider, sel);
+            i_after_new_widget(form, inspect, propedit, sel);
+            return ekNEW_ADDED;
+        }
+        else
+        {
+            return ekNEW_CANCEL;
+        }
+    }
+
+    case ekWIDGET_VERT_SLIDER:
+    {
+        FVSlider *fvslider = dialog_new_vslider(window, font, sel);
+        if (fvslider != NULL)
+        {
+            i_new_vslider(fvslider, sel);
+            i_after_new_widget(form, inspect, propedit, sel);
+            return ekNEW_ADDED;
+        }
+        else
+        {
+            return ekNEW_CANCEL;
+        }
+    }
+
+    case ekWIDGET_PROGRESS:
+    {
+        FProgress *fprogress = dialog_new_progress(window, font, sel);
+        if (fprogress != NULL)
+        {
+            i_new_progress(fprogress, sel);
+            i_after_new_widget(form, inspect, propedit, sel);
+            return ekNEW_ADDED;
+        }
+        else
+        {
+            return ekNEW_CANCEL;
+        }
+    }
+
+    case ekWIDGET_CUSTOMVIEW:
+    {
+        FView *fview = dialog_new_view(window, font, sel);
+        if (fview != NULL)
+        {
+            i_new_view(fview, sel, colors);
+            i_after_new_widget(form, inspect, propedit, sel);
+            return ekNEW_ADDED;
+        }
+        else
+        {
+            return ekNEW_CANCEL;
+        }
+    }
+
+    case ekWIDGET_SCROLLVIEW:
+    {
+        FSView *fsview = dialog_new_sview(window, font, sel);
+        if (fsview != NULL)
+        {
+            i_new_sview(fsview, sel, colors);
+            i_after_new_widget(form, inspect, propedit, sel);
+            return ekNEW_ADDED;
+        }
+        else
+        {
+            return ekNEW_CANCEL;
+        }
+    }
+
+    case ekWIDGET_TEXTVIEW:
+    {
+        FText *ftext = dialog_new_text(window, font, sel);
+        if (ftext != NULL)
+        {
+            i_new_text(ftext, sel);
+            i_after_new_widget(form, inspect, propedit, sel);
+            return ekNEW_ADDED;
+        }
+        else
+        {
+            return ekNEW_CANCEL;
+        }
+    }
+
+    case ekWIDGET_IMAGEVIEW:
+    {
+        FImage *fimage = dialog_new_image(window, font, sel, folder_path);
+        if (fimage != NULL)
+        {
+            i_new_image(fimage, sel, folder_path, colors);
+            i_after_new_widget(form, inspect, propedit, sel);
+            return ekNEW_ADDED;
+        }
+        else
+        {
+            return ekNEW_CANCEL;
+        }
+    }
+
+    case ekWIDGET_TABLEVIEW:
+    {
+        FTable *ftable = dialog_new_table(window, font, sel);
+        if (ftable != NULL)
+        {
+            i_new_table(ftable, sel);
+            i_after_new_widget(form, inspect, propedit, sel);
+            return ekNEW_ADDED;
+        }
+        else
+        {
+            return ekNEW_CANCEL;
+        }
+    }
+
+    case ekWIDGET_DATEVIEW:
+    {
+        FDate *fdate = dialog_new_date(window, font, sel);
+        if (fdate != NULL)
+        {
+            i_new_date(fdate, sel);
+            i_after_new_widget(form, inspect, propedit, sel);
+            return ekNEW_ADDED;
+        }
+        else
+        {
+            return ekNEW_CANCEL;
+        }
+    }
+
+    case ekWIDGET_PANEL:
+    {
+        FPanel *fpanel = dialog_new_panel(window, font, sel);
+        if (fpanel != NULL)
+        {
+            i_new_panel(fpanel, sel);
+            i_after_new_widget(form, inspect, propedit, sel);
+            return ekNEW_ADDED;
+        }
+        else
+        {
+            return ekNEW_CANCEL;
+        }
+    }
+
+    case ekWIDGET_HORZ_LINE:
+    {
+        FHline *fhline = dialog_new_hline(window, font, sel);
+        if (fhline != NULL)
+        {
+            i_new_hline(fhline, sel);
+            i_after_new_widget(form, inspect, propedit, sel);
+            return ekNEW_ADDED;
+        }
+        else
+        {
+            return ekNEW_CANCEL;
+        }
+    }
+
+    case ekWIDGET_VERT_LINE:
+    {
+        FVline *fvline = dialog_new_vline(window, font, sel);
+        if (fvline != NULL)
+        {
+            i_new_vline(fvline, sel);
+            i_after_new_widget(form, inspect, propedit, sel);
+            return ekNEW_ADDED;
+        }
+        else
+        {
+            return ekNEW_CANCEL;
+        }
+    }
+
+    case ekWIDGET_VERT_LAYOUT:
+    case ekWIDGET_HORZ_LAYOUT:
+    case ekWIDGET_GRID_LAYOUT:
+    {
+        FLayout *fsublayout = NULL;
+        if (widget == ekWIDGET_VERT_LAYOUT)
+            fsublayout = dialog_vertical_layout(window, font, sel);
+        else if (widget == ekWIDGET_HORZ_LAYOUT)
+            fsublayout = dialog_horizontal_layout(window, font, sel);
+        else
+            fsublayout = dialog_grid_layout(window, font, sel);
+
+        if (fsublayout != NULL)
+        {
+            i_layout_obj_names(fsublayout);
+            i_new_sublayout(form, fsublayout, sel, folder_path, colors);
+            i_after_new_widget(form, inspect, propedit, sel);
+            return ekNEW_ADDED;
+        }
+        else
+        {
+            return ekNEW_CANCEL;
+        }
+    }
+
+    case ekWIDGET_EMBED_LAYOUT:
+    {
+        ArrPt(String) *forms = designer_embed_forms(form->app);
+        FEmbed *fembed = dialog_embed_layout(window, font, sel, forms, NULL);
+        arrpt_destroy(&forms, str_destroy, String);
+        if (fembed != NULL)
+        {
+            i_new_embed(form, fembed, sel);
+            i_after_new_widget(form, inspect, propedit, sel);
+            return ekNEW_ADDED;
+        }
+        else
+        {
+            return ekNEW_CANCEL;
+        }
+    }
+
+    default:
+        break;
+    }
+
+    return ekNEW_NONE;
 }
 
 /*---------------------------------------------------------------------------*/
@@ -879,385 +1785,35 @@ bool_t dform_OnClick(DForm *form, Window *window, Panel *inspect, Panel *propedi
     if (mbutton == ekGUI_MOUSE_LEFT)
     {
         DSelect sel;
-        if (i_path_at_mouse(form->dlayout, form->fform->layout, form->glayout, mouse_x, mouse_y, form->temp_path, &sel) == TRUE)
+        if (i_path_at_mouse(form->dlayout, form->fform->layout, form->embeds, form->glayout, mouse_x, mouse_y, form->temp_path, &sel) == TRUE)
         {
             i_sel_copy_path(form->sel_path, form->temp_path);
             inspect_set(inspect, form);
-            if (i_sel_empty_cell(&sel) == TRUE)
+            if (i_sel_empty_cell(&sel) == TRUE && i_sel_in_embed(form->sel_path, &sel) == FALSE)
             {
-                const char_t *folder_path = designer_folder_path(form->app);
-                const DColors *colors = designer_colors(form->app);
-                cassert_no_null(form->dlayout);
+                FCell *fcell = flayout_cell(sel.flayout, sel.col, sel.row);
+                celltype_t ntype = i_widget_celltype(widget);
+                newres_t res = ekNEW_NONE;
 
-                switch (widget)
-                {
-                case ekWIDGET_SELECT:
-                    break;
+                /* The future cell name is shown in the 'New widget' dialog */
+                if (ntype != ekCELL_TYPE_EMPTY)
+                    i_cell_autoname_as(form, fcell, ntype);
 
-                case ekWIDGET_LABEL:
-                {
-                    FLabel *flabel = dialog_new_label(window, font, &sel);
-                    if (flabel != NULL)
-                    {
-                        i_new_label(flabel, &sel);
-                        i_after_new_widget(form, inspect, propedit, &sel);
-                        return TRUE;
-                    }
-                    else
-                    {
-                        return FALSE;
-                    }
-                }
+                res = i_new_widget(form, window, inspect, propedit, font, widget, &sel);
+                if (res == ekNEW_ADDED)
+                    return TRUE;
 
-                case ekWIDGET_PUSH_BUTTON:
-                {
-                    FButton *fbutton = dialog_new_button(window, font, &sel);
-                    if (fbutton != NULL)
-                    {
-                        i_new_button(fbutton, &sel);
-                        i_after_new_widget(form, inspect, propedit, &sel);
-                        return TRUE;
-                    }
-                    else
-                    {
-                        return FALSE;
-                    }
-                }
-
-                case ekWIDGET_CHECK_BUTTON:
-                {
-                    FCheck *fcheck = dialog_new_check(window, font, &sel);
-                    if (fcheck != NULL)
-                    {
-                        i_new_check(fcheck, &sel);
-                        i_after_new_widget(form, inspect, propedit, &sel);
-                        return TRUE;
-                    }
-                    else
-                    {
-                        return FALSE;
-                    }
-                }
-
-                case ekWIDGET_RADIO_BUTTON:
-                {
-                    FRadio *fradio = dialog_new_radio(window, font, &sel);
-                    if (fradio != NULL)
-                    {
-                        i_new_radio(fradio, &sel);
-                        i_after_new_widget(form, inspect, propedit, &sel);
-                        return TRUE;
-                    }
-                    else
-                    {
-                        return FALSE;
-                    }
-                }
-
-                case ekWIDGET_TOOL_BUTTON:
-                {
-                    FTool *ftool = dialog_new_tool(window, font, &sel, folder_path);
-                    if (ftool != NULL)
-                    {
-                        i_new_tool(ftool, &sel, folder_path, colors);
-                        i_after_new_widget(form, inspect, propedit, &sel);
-                        return TRUE;
-                    }
-                    else
-                    {
-                        return FALSE;
-                    }
-                }
-
-                case ekWIDGET_POPUP:
-                {
-                    FPopUp *fpopup = dialog_new_popup(window, font, &sel);
-                    if (fpopup != NULL)
-                    {
-                        i_new_popup(fpopup, &sel, folder_path, colors);
-                        i_after_new_widget(form, inspect, propedit, &sel);
-                        return TRUE;
-                    }
-                    else
-                    {
-                        return FALSE;
-                    }
-                }
-
-                case ekWIDGET_EDITBOX:
-                {
-                    FEdit *fedit = dialog_new_edit(window, font, &sel);
-                    if (fedit != NULL)
-                    {
-                        i_new_edit(fedit, &sel);
-                        i_after_new_widget(form, inspect, propedit, &sel);
-                        return TRUE;
-                    }
-                    else
-                    {
-                        return FALSE;
-                    }
-                }
-
-                case ekWIDGET_COMBOBOX:
-                {
-                    FCombo *fcombo = dialog_new_combo(window, font, &sel);
-                    if (fcombo != NULL)
-                    {
-                        i_new_combo(fcombo, &sel);
-                        i_after_new_widget(form, inspect, propedit, &sel);
-                        return TRUE;
-                    }
-                    else
-                    {
-                        return FALSE;
-                    }
-                }
-
-                case ekWIDGET_TABS:
-                {
-                    FTabs *ftabs = dialog_new_tabs(window, font, &sel);
-                    if (ftabs != NULL)
-                    {
-                        i_new_tabs(ftabs, &sel, folder_path, colors);
-                        i_after_new_widget(form, inspect, propedit, &sel);
-                        return TRUE;
-                    }
-                    else
-                    {
-                        return FALSE;
-                    }
-                }
-
-                case ekWIDGET_LISTBOX:
-                {
-                    FListBox *flistbox = dialog_new_listbox(window, font, &sel);
-                    if (flistbox != NULL)
-                    {
-                        i_new_listbox(flistbox, &sel, folder_path, colors);
-                        i_after_new_widget(form, inspect, propedit, &sel);
-                        return TRUE;
-                    }
-                    else
-                    {
-                        return FALSE;
-                    }
-                }
-
-                case ekWIDGET_HORZ_SLIDER:
-                {
-                    FSlider *fslider = dialog_new_slider(window, font, &sel);
-                    if (fslider != NULL)
-                    {
-                        i_new_slider(fslider, &sel);
-                        i_after_new_widget(form, inspect, propedit, &sel);
-                        return TRUE;
-                    }
-                    else
-                    {
-                        return FALSE;
-                    }
-                }
-
-                case ekWIDGET_VERT_SLIDER:
-                {
-                    FVSlider *fvslider = dialog_new_vslider(window, font, &sel);
-                    if (fvslider != NULL)
-                    {
-                        i_new_vslider(fvslider, &sel);
-                        i_after_new_widget(form, inspect, propedit, &sel);
-                        return TRUE;
-                    }
-                    else
-                    {
-                        return FALSE;
-                    }
-                }
-
-                case ekWIDGET_PROGRESS:
-                {
-                    FProgress *fprogress = dialog_new_progress(window, font, &sel);
-                    if (fprogress != NULL)
-                    {
-                        i_new_progress(fprogress, &sel);
-                        i_after_new_widget(form, inspect, propedit, &sel);
-                        return TRUE;
-                    }
-                    else
-                    {
-                        return FALSE;
-                    }
-                }
-
-                case ekWIDGET_CUSTOMVIEW:
-                {
-                    FView *fview = dialog_new_view(window, font, &sel);
-                    if (fview != NULL)
-                    {
-                        i_new_view(fview, &sel, colors);
-                        i_after_new_widget(form, inspect, propedit, &sel);
-                        return TRUE;
-                    }
-                    else
-                    {
-                        return FALSE;
-                    }
-                }
-
-                case ekWIDGET_SCROLLVIEW:
-                {
-                    FSView *fsview = dialog_new_sview(window, font, &sel);
-                    if (fsview != NULL)
-                    {
-                        i_new_sview(fsview, &sel, colors);
-                        i_after_new_widget(form, inspect, propedit, &sel);
-                        return TRUE;
-                    }
-                    else
-                    {
-                        return FALSE;
-                    }
-                }
-
-                case ekWIDGET_TEXTVIEW:
-                {
-                    FText *ftext = dialog_new_text(window, font, &sel);
-                    if (ftext != NULL)
-                    {
-                        i_new_text(ftext, &sel);
-                        i_after_new_widget(form, inspect, propedit, &sel);
-                        return TRUE;
-                    }
-                    else
-                    {
-                        return FALSE;
-                    }
-                }
-
-                case ekWIDGET_IMAGEVIEW:
-                {
-                    FImage *fimage = dialog_new_image(window, font, &sel, folder_path);
-                    if (fimage != NULL)
-                    {
-                        i_new_image(fimage, &sel, folder_path, colors);
-                        i_after_new_widget(form, inspect, propedit, &sel);
-                        return TRUE;
-                    }
-                    else
-                    {
-                        return FALSE;
-                    }
-                }
-
-                case ekWIDGET_TABLEVIEW:
-                {
-                    FTable *ftable = dialog_new_table(window, font, &sel);
-                    if (ftable != NULL)
-                    {
-                        i_new_table(ftable, &sel);
-                        i_after_new_widget(form, inspect, propedit, &sel);
-                        return TRUE;
-                    }
-                    else
-                    {
-                        return FALSE;
-                    }
-                }
-
-                case ekWIDGET_DATEVIEW:
-                {
-                    FDate *fdate = dialog_new_date(window, font, &sel);
-                    if (fdate != NULL)
-                    {
-                        i_new_date(fdate, &sel);
-                        i_after_new_widget(form, inspect, propedit, &sel);
-                        return TRUE;
-                    }
-                    else
-                    {
-                        return FALSE;
-                    }
-                }
-
-                case ekWIDGET_PANEL:
-                {
-                    FPanel *fpanel = dialog_new_panel(window, font, &sel);
-                    if (fpanel != NULL)
-                    {
-                        i_new_panel(fpanel, &sel);
-                        i_after_new_widget(form, inspect, propedit, &sel);
-                        return TRUE;
-                    }
-                    else
-                    {
-                        return FALSE;
-                    }
-                }
-
-                case ekWIDGET_HORZ_LINE:
-                {
-                    FHline *fhline = dialog_new_hline(window, font, &sel);
-                    if (fhline != NULL)
-                    {
-                        i_new_hline(fhline, &sel);
-                        i_after_new_widget(form, inspect, propedit, &sel);
-                        return TRUE;
-                    }
-                    else
-                    {
-                        return FALSE;
-                    }
-                }
-
-                case ekWIDGET_VERT_LINE:
-                {
-                    FVline *fvline = dialog_new_vline(window, font, &sel);
-                    if (fvline != NULL)
-                    {
-                        i_new_vline(fvline, &sel);
-                        i_after_new_widget(form, inspect, propedit, &sel);
-                        return TRUE;
-                    }
-                    else
-                    {
-                        return FALSE;
-                    }
-                }
-
-                case ekWIDGET_VERT_LAYOUT:
-                case ekWIDGET_HORZ_LAYOUT:
-                case ekWIDGET_GRID_LAYOUT:
-                {
-                    FLayout *fsublayout = NULL;
-                    if (widget == ekWIDGET_VERT_LAYOUT)
-                        fsublayout = dialog_vertical_layout(window, font, &sel);
-                    else if (widget == ekWIDGET_HORZ_LAYOUT)
-                        fsublayout = dialog_horizontal_layout(window, font, &sel);
-                    else
-                        fsublayout = dialog_grid_layout(window, font, &sel);
-
-                    if (fsublayout != NULL)
-                    {
-                        i_layout_obj_names(form, fsublayout);
-                        i_new_sublayout(fsublayout, &sel, folder_path, colors);
-                        i_after_new_widget(form, inspect, propedit, &sel);
-                        return TRUE;
-                    }
-                    else
-                    {
-                        return FALSE;
-                    }
-                }
-
-                default:
-                    break;
-                }
+                /* Dialog canceled: the cell keeps empty */
+                i_cell_autoname(form, flayout_cell(sel.flayout, sel.col, sel.row));
+                inspect_update(inspect);
+                if (res == ekNEW_CANCEL)
+                    return FALSE;
             }
 
             /* No new component added, just select */
             {
                 bool_t equ = i_sel_equ(&form->sel, &sel);
-                propedit_set(propedit, form, &sel);
+                i_propedit_set(form, propedit, &sel);
                 form->sel = sel;
                 return !equ;
             }
@@ -1282,21 +1838,6 @@ bool_t dform_OnExit(DForm *form)
     equ = i_sel_equ(&form->hover, &sel);
     form->hover = sel;
     return !equ;
-}
-
-/*---------------------------------------------------------------------------*/
-
-static const DSelect *i_parent_sel(const ArrSt(DSelect) *path, const DSelect *sel)
-{
-    cassert_no_null(sel);
-    arrst_foreach_const(nsel, path, DSelect)
-        if (nsel->dlayout == sel->dlayout)
-        {
-            if (nsel_i > 0)
-                return nsel - 1;
-        }
-    arrst_end()
-    return NULL;
 }
 
 /*---------------------------------------------------------------------------*/
@@ -1441,9 +1982,9 @@ bool_t dform_OnCursorNav(DForm *form, const vkey_t key, Panel *inspect, Panel *p
         {
             /* We reuse the click process to create the selection path and update property editor / inspector */
             DSelect sel;
-            i_path_at_mouse(form->dlayout, form->fform->layout, form->glayout, dcell->rect.pos.x + 1, dcell->rect.pos.y + 1, form->sel_path, &sel);
+            i_path_at_mouse(form->dlayout, form->fform->layout, form->embeds, form->glayout, dcell->rect.pos.x + 1, dcell->rect.pos.y + 1, form->sel_path, &sel);
             inspect_set(inspect, form);
-            propedit_set(propedit, form, &sel);
+            i_propedit_set(form, propedit, &sel);
             form->sel = sel;
             return TRUE;
         }
@@ -1471,7 +2012,7 @@ bool_t dform_OnSupr(DForm *form, Panel *inspect, Panel *propedit)
         cassert(sel->elem == ekLAYELEM_CELL);
         cassert_no_null(sel->flayout);
         cassert_no_null(sel->glayout);
-        if (i_sel_empty_cell(sel) == FALSE)
+        if (i_sel_empty_cell(sel) == FALSE && i_sel_in_embed(form->sel_path, sel) == FALSE)
         {
             /* Remove all inspector path steps after deleted cell */
             {
@@ -1490,12 +2031,16 @@ bool_t dform_OnSupr(DForm *form, Panel *inspect, Panel *propedit)
             /* Remove the cell itself */
             {
                 Cell *cell = layout_cell(sel->glayout, sel->col, sel->row);
+                /* Current selection can be inside the removed cell */
+                form->sel = *sel;
+                i_no_sel(&form->hover);
                 i_sel_remove_cell(sel);
+                i_cell_autoname(form, flayout_cell(sel->flayout, sel->col, sel->row));
                 cell_force_size(cell, i_EMPTY_CELL_WIDTH, i_EMPTY_CELL_HEIGHT);
                 i_sel_synchro_cell(sel);
                 dform_compose(form);
                 dform_need_save(form);
-                propedit_set(propedit, form, sel);
+                i_propedit_set(form, propedit, sel);
                 inspect_set(inspect, form);
             }
 
@@ -1511,11 +2056,19 @@ bool_t dform_OnSupr(DForm *form, Panel *inspect, Panel *propedit)
 
 bool_t dform_OnCopy(DForm *form, DClipBoard *clipboard)
 {
+    const DSelect *sel = NULL;
     cassert_no_null(form);
     cassert_no_null(clipboard);
+
+    /* Sublayout node (layout or margin selected): Copy its parent cell */
     if (form->sel.elem == ekLAYELEM_CELL)
+        sel = &form->sel;
+    else if (form->sel.dlayout != NULL)
+        sel = i_parent_sel(form->sel_path, &form->sel);
+
+    if (sel != NULL)
     {
-        const FCell *cell = flayout_ccell(form->sel.flayout, form->sel.col, form->sel.row);
+        const FCell *cell = flayout_ccell(sel->flayout, sel->col, sel->row);
         FCell *ccell = dbind_copy(cell, FCell);
         cassert_no_null(ccell);
         dbind_destopt(&clipboard->fcell, FCell);
@@ -1535,14 +2088,47 @@ bool_t dform_OnCopy(DForm *form, DClipBoard *clipboard)
 
 /*---------------------------------------------------------------------------*/
 
+static bool_t i_paste_cyclic(const DForm *form, const DClipBoard *clipboard)
+{
+    ArrPt(String) *paths = arrpt_create(String);
+    bool_t cyclic = FALSE;
+    cassert_no_null(form);
+    cassert_no_null(clipboard);
+    if (clipboard->fcell != NULL)
+    {
+        if (clipboard->fcell->type == ekCELL_TYPE_EMBED)
+            arrpt_append(paths, str_copy(clipboard->fcell->widget.embed->path), String);
+        else if (clipboard->fcell->type == ekCELL_TYPE_LAYOUT)
+            flayout_embed_paths(clipboard->fcell->widget.layout, paths);
+    }
+    else if (clipboard->flayout != NULL)
+    {
+        flayout_embed_paths(clipboard->flayout, paths);
+    }
+
+    if (arrpt_size(paths, String) > 0)
+        cyclic = designer_embed_cyclic(form->app, paths);
+
+    arrpt_destroy(&paths, str_destroy, String);
+    return cyclic;
+}
+
+/*---------------------------------------------------------------------------*/
+
 bool_t dform_OnPaste(DForm *form, const DClipBoard *clipboard, Panel *inspect, Panel *propedit)
 {
     cassert_no_null(form);
     cassert_no_null(clipboard);
-    if (i_sel_empty_cell(&form->sel) == TRUE)
+    if (i_sel_empty_cell(&form->sel) == TRUE && i_sel_in_embed(form->sel_path, &form->sel) == FALSE)
     {
         const char_t *folder_path = designer_folder_path(form->app);
         const DColors *colors = designer_colors(form->app);
+
+        if (i_paste_cyclic(form, clipboard) == TRUE)
+        {
+            dialog_embed_cyclic(designer_main_window(form->app), designer_default_font(form->app));
+            return FALSE;
+        }
 
         if (clipboard->fcell != NULL)
         {
@@ -1708,7 +2294,14 @@ bool_t dform_OnPaste(DForm *form, const DClipBoard *clipboard, Panel *inspect, P
             case ekCELL_TYPE_LAYOUT:
             {
                 FLayout *fsublayout = dbind_copy(clipboard->fcell->widget.layout, FLayout);
-                i_new_sublayout(fsublayout, &form->sel, folder_path, colors);
+                i_new_sublayout(form, fsublayout, &form->sel, folder_path, colors);
+                break;
+            }
+
+            case ekCELL_TYPE_EMBED:
+            {
+                FEmbed *fembed = dbind_copy(clipboard->fcell->widget.embed, FEmbed);
+                i_new_embed(form, fembed, &form->sel);
                 break;
             }
 
@@ -1717,13 +2310,15 @@ bool_t dform_OnPaste(DForm *form, const DClipBoard *clipboard, Panel *inspect, P
             }
 
             i_copy_cell_props(clipboard->fcell, &form->sel);
+            i_paste_cell_name(form, flayout_cell(form->sel.flayout, form->sel.col, form->sel.row));
             i_after_new_widget(form, inspect, propedit, &form->sel);
             return TRUE;
         }
         else if (clipboard->flayout != NULL)
         {
             FLayout *fsublayout = dbind_copy(clipboard->flayout, FLayout);
-            i_new_sublayout(fsublayout, &form->sel, folder_path, colors);
+            i_new_sublayout(form, fsublayout, &form->sel, folder_path, colors);
+            i_paste_cell_name(form, flayout_cell(form->sel.flayout, form->sel.col, form->sel.row));
             i_after_new_widget(form, inspect, propedit, &form->sel);
             return TRUE;
         }
@@ -1742,17 +2337,7 @@ static void i_apply_undo_frame(DForm *form, const uint32_t pos, Panel *inspect, 
     frame = arrst_get_const(form->undo_stack, pos, UndoFrame);
     dbind_destroy(&form->fform, FForm);
 
-    if (form->window != NULL)
-    {
-        window_destroy(&form->window);
-        dlayout_destroy(&form->dlayout);
-        form->glayout = NULL;
-    }
-    else
-    {
-        cassert(form->glayout == NULL);
-        cassert(form->dlayout == NULL);
-    }
+    i_destroy_visual(form);
 
     form->fform = dbind_copy(frame->fform, FForm);
     form->undo_pos = pos;
@@ -1767,9 +2352,10 @@ static void i_apply_undo_frame(DForm *form, const uint32_t pos, Panel *inspect, 
             cpos.y += form->origin.y + 1;
         }
 
-        i_path_at_mouse(form->dlayout, form->fform->layout, form->glayout, cpos.x, cpos.y, form->sel_path, &sel);
+        i_path_at_mouse(form->dlayout, form->fform->layout, form->embeds, form->glayout, cpos.x, cpos.y, form->sel_path, &sel);
+        i_exit_embed(form->sel_path, &sel);
         inspect_set(inspect, form);
-        propedit_set(propedit, form, &sel);
+        i_propedit_set(form, propedit, &sel);
         form->sel = sel;
     }
 }
@@ -1806,13 +2392,46 @@ bool_t dform_OnRedo(DForm *form, Panel *inspect, Panel *propedit)
 
 /*---------------------------------------------------------------------------*/
 
+bool_t dform_OnChangeEmbed(DForm *form, Window *window, Panel *inspect, Panel *propedit, const Font *font, const DSelect *sel)
+{
+    bool_t changed = FALSE;
+    FCell *fcell = flayout_cell(sel->flayout, sel->col, sel->row);
+    ArrPt(String) *forms = NULL;
+    FEmbed *fembed = NULL;
+    cassert_no_null(form);
+    cassert_no_null(fcell);
+    cassert(fcell->type == ekCELL_TYPE_EMBED);
+    cassert(i_sel_in_embed(form->sel_path, sel) == FALSE);
+    forms = designer_embed_forms(form->app);
+    fembed = dialog_embed_layout(window, font, sel, forms, tc(fcell->widget.embed->path));
+
+    if (fembed != NULL && str_equ(fembed->path, tc(fcell->widget.embed->path)) == FALSE)
+    {
+        DSelect nsel = *sel;
+        str_upd(&fcell->widget.embed->path, tc(fembed->path));
+        i_rebuild(form, &nsel);
+        i_propedit_set(form, propedit, &nsel);
+        inspect_set(inspect, form);
+        i_need_save(form, TRUE);
+        changed = TRUE;
+    }
+
+    if (fembed != NULL)
+        fembed_destroy(&fembed);
+
+    arrpt_destroy(&forms, str_destroy, String);
+    return changed;
+}
+
+/*---------------------------------------------------------------------------*/
+
 /*
  * Promote a cell: The cell content (widget, sublayout or empty) and all its properties
  * (name, alignment, padding, ...) are moved to (tcol, trow) cell of 'top_layout'.
  * The original cell is replaced by 'top_layout' and receives a new auto-name.
  * For the user, the promoted cell remains the same cell.
  */
-static void i_promote_cell(FLayout *flayout, const uint32_t col, const uint32_t row, FLayout *top_layout, const uint32_t tcol, const uint32_t trow)
+static void i_promote_cell(const DForm *form, FLayout *flayout, const uint32_t col, const uint32_t row, FLayout *top_layout, const uint32_t tcol, const uint32_t trow)
 {
     FCell *cell = flayout_cell(flayout, col, row);
     FCell *tcell = flayout_cell(top_layout, tcol, trow);
@@ -1824,21 +2443,60 @@ static void i_promote_cell(FLayout *flayout, const uint32_t col, const uint32_t 
     *tcell = *cell;
     *cell = swap;
     flayout_add_layout(flayout, top_layout, col, row);
+    i_cell_autoname(form, cell);
 }
 
 /*---------------------------------------------------------------------------*/
 
-static bool_t i_promote(DForm *form, FLayout *top_layout, const uint32_t col, const uint32_t row, const DSelect *sel, Panel *inspect, Panel *propedit)
+/* Remove the path steps after 'flayout' */
+static DSelect *i_path_truncate(ArrSt(DSelect) *path, const FLayout *flayout)
+{
+    DSelect *last = arrst_last(path, DSelect);
+    while (last->flayout != flayout)
+    {
+        arrst_pop(path, NULL, DSelect);
+        last = arrst_last(path, DSelect);
+    }
+
+    return last;
+}
+
+/*---------------------------------------------------------------------------*/
+
+/* Select the layout created by promote, through the cell that contains it */
+static void i_select_promoted(ArrSt(DSelect) *path, const FLayout *top_layout, DSelect *sel)
+{
+    DSelect *last = i_path_truncate(path, top_layout);
+    if (arrst_size(path, DSelect) > 1)
+    {
+        arrst_pop(path, NULL, DSelect);
+        last = arrst_last(path, DSelect);
+    }
+    /* The new main layout is not contained in any cell */
+    else
+    {
+        last->elem = ekLAYELEM_LAYOUT;
+        last->col = 0;
+        last->row = 0;
+    }
+
+    cassert_no_null(sel);
+    *sel = *last;
+}
+
+/*---------------------------------------------------------------------------*/
+
+static bool_t i_promote(DForm *form, FLayout *top_layout, const uint32_t col, const uint32_t row, const bool_t select_top, const DSelect *sel, Panel *inspect, Panel *propedit)
 {
     bool_t is_cell = FALSE;
     cassert_no_null(form);
     cassert_no_null(sel);
-    i_layout_obj_names(form, top_layout);
+    i_layout_obj_names(top_layout);
 
     /* We are promoting a cell (from Cell Properties) */
     if (sel->elem == ekLAYELEM_CELL)
     {
-        i_promote_cell(sel->flayout, sel->col, sel->row, top_layout, col, row);
+        i_promote_cell(form, sel->flayout, sel->col, sel->row, top_layout, col, row);
         is_cell = TRUE;
     }
     else
@@ -1851,28 +2509,19 @@ static bool_t i_promote(DForm *form, FLayout *top_layout, const uint32_t col, co
             cassert(sel->flayout == form->fform->layout);
             flayout_add_layout(top_layout, sel->flayout, col, row);
             form->fform->layout = top_layout;
+            i_cell_autoname(form, flayout_cell(top_layout, col, row));
         }
         /* We are promoting an inner layout: Same as promoting its parent layout-cell */
         else
         {
             cassert(flayout_ccell(psel->flayout, psel->col, psel->row)->type == ekCELL_TYPE_LAYOUT);
             cassert(flayout_ccell(psel->flayout, psel->col, psel->row)->widget.layout == sel->flayout);
-            i_promote_cell(psel->flayout, psel->col, psel->row, top_layout, col, row);
+            i_promote_cell(form, psel->flayout, psel->col, psel->row, top_layout, col, row);
         }
     }
 
     /* Update and synchro dlayout and glayout */
-    if (form->window != NULL)
-    {
-        window_destroy(&form->window);
-        dlayout_destroy(&form->dlayout);
-        form->glayout = NULL;
-    }
-    else
-    {
-        cassert(form->glayout == NULL);
-        cassert(form->dlayout == NULL);
-    }
+    i_destroy_visual(form);
 
     dform_compose(form);
 
@@ -1883,19 +2532,24 @@ static bool_t i_promote(DForm *form, FLayout *top_layout, const uint32_t col, co
         {
             /* Select the promoted cell in its new location */
             R2Df rect = dlayout_fcell_rect(form->dlayout, form->fform->layout, top_layout, col, row);
-            i_path_at_mouse(form->dlayout, form->fform->layout, form->glayout, rect.pos.x + rect.size.width / 2, rect.pos.y + rect.size.height / 2, form->sel_path, &nsel);
+            i_path_at_mouse(form->dlayout, form->fform->layout, form->embeds, form->glayout, rect.pos.x + rect.size.width / 2, rect.pos.y + rect.size.height / 2, form->sel_path, &nsel);
+
+            i_exit_embed(form->sel_path, &nsel);
         }
         else
         {
             R2Df rect = dlayout_flayout_rect(form->dlayout, form->fform->layout, sel->flayout);
-            i_path_at_mouse(form->dlayout, form->fform->layout, form->glayout, rect.pos.x + 1, rect.pos.y + 1, form->sel_path, &nsel);
+            i_path_at_mouse(form->dlayout, form->fform->layout, form->embeds, form->glayout, rect.pos.x + 1, rect.pos.y + 1, form->sel_path, &nsel);
         }
+
+        if (select_top == TRUE)
+            i_select_promoted(form->sel_path, top_layout, &nsel);
 
         /* form->sel must be updated before i_need_save(): The undo frame reads the selection rect
            and the old dlayout has been destroyed */
         form->sel = nsel;
         inspect_set(inspect, form);
-        propedit_set(propedit, form, &nsel);
+        i_propedit_set(form, propedit, &nsel);
         i_need_save(form, TRUE);
         return TRUE;
     }
@@ -1906,7 +2560,7 @@ static bool_t i_promote(DForm *form, FLayout *top_layout, const uint32_t col, co
 bool_t dform_OnPromoteLeft(DForm *form, const DSelect *sel, Panel *inspect, Panel *propedit)
 {
     FLayout *top_layout = flayout_create(2, 1);
-    return i_promote(form, top_layout, 0, 0, sel, inspect, propedit);
+    return i_promote(form, top_layout, 0, 0, FALSE, sel, inspect, propedit);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -1914,7 +2568,7 @@ bool_t dform_OnPromoteLeft(DForm *form, const DSelect *sel, Panel *inspect, Pane
 bool_t dform_OnPromoteRight(DForm *form, const DSelect *sel, Panel *inspect, Panel *propedit)
 {
     FLayout *top_layout = flayout_create(2, 1);
-    return i_promote(form, top_layout, 1, 0, sel, inspect, propedit);
+    return i_promote(form, top_layout, 1, 0, FALSE, sel, inspect, propedit);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -1922,7 +2576,7 @@ bool_t dform_OnPromoteRight(DForm *form, const DSelect *sel, Panel *inspect, Pan
 bool_t dform_OnPromoteTop(DForm *form, const DSelect *sel, Panel *inspect, Panel *propedit)
 {
     FLayout *top_layout = flayout_create(1, 2);
-    return i_promote(form, top_layout, 0, 0, sel, inspect, propedit);
+    return i_promote(form, top_layout, 0, 0, FALSE, sel, inspect, propedit);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -1930,7 +2584,115 @@ bool_t dform_OnPromoteTop(DForm *form, const DSelect *sel, Panel *inspect, Panel
 bool_t dform_OnPromoteBottom(DForm *form, const DSelect *sel, Panel *inspect, Panel *propedit)
 {
     FLayout *top_layout = flayout_create(1, 2);
-    return i_promote(form, top_layout, 0, 1, sel, inspect, propedit);
+    return i_promote(form, top_layout, 0, 1, FALSE, sel, inspect, propedit);
+}
+
+/*---------------------------------------------------------------------------*/
+
+bool_t dform_OnPromoteCell(DForm *form, const DSelect *sel, Panel *inspect, Panel *propedit)
+{
+    FLayout *top_layout = flayout_create(1, 1);
+    return i_promote(form, top_layout, 0, 0, TRUE, sel, inspect, propedit);
+}
+
+/*---------------------------------------------------------------------------*/
+
+/* Only single-cell layouts can be reduced. The main layout can only be replaced by a sublayout */
+bool_t dform_can_reduce(const DSelect *sel)
+{
+    const FLayout *flayout = NULL;
+    cassert_no_null(sel);
+    if (sel->elem == ekLAYELEM_CELL)
+    {
+        const FCell *cell = flayout_ccell(sel->flayout, sel->col, sel->row);
+        if (cell->type != ekCELL_TYPE_LAYOUT)
+            return FALSE;
+        flayout = cell->widget.layout;
+    }
+    else
+    {
+        flayout = sel->flayout;
+    }
+
+    if (flayout_ncols(flayout) != 1 || flayout_nrows(flayout) != 1)
+        return FALSE;
+
+    if (sel->elem == ekLAYELEM_CELL)
+        return TRUE;
+
+    return (bool_t)(flayout_ccell(flayout, 0, 0)->type == ekCELL_TYPE_LAYOUT);
+}
+
+/*---------------------------------------------------------------------------*/
+
+bool_t dform_OnReduceLayout(DForm *form, const DSelect *sel, Panel *inspect, Panel *propedit)
+{
+    FLayout *flayout = NULL;
+    FLayout *reduced = NULL;
+    FCell *inner = NULL;
+    bool_t is_cell = FALSE;
+    uint32_t col = 0, row = 0;
+    R2Df rect;
+    DSelect *nsel = NULL;
+    cassert_no_null(form);
+    cassert_no_null(sel);
+    if (dform_can_reduce(sel) == FALSE)
+        return FALSE;
+
+    /* The only cell replaces the cell that contains the layout */
+    if (sel->elem == ekLAYELEM_CELL)
+    {
+        FCell *cell = flayout_cell(sel->flayout, sel->col, sel->row);
+        FCell swap = *cell;
+        is_cell = TRUE;
+        flayout = sel->flayout;
+        col = sel->col;
+        row = sel->row;
+        reduced = cell->widget.layout;
+        inner = flayout_cell(reduced, 0, 0);
+        *cell = *inner;
+        *inner = swap;
+    }
+    /* The only sublayout replaces the main layout */
+    else
+    {
+        cassert(sel->flayout == form->fform->layout);
+        reduced = sel->flayout;
+        inner = flayout_cell(reduced, 0, 0);
+        flayout = inner->widget.layout;
+        form->fform->layout = flayout;
+    }
+
+    /* The content has been moved. It must not be destroyed with the reduced layout */
+    inner->type = ekCELL_TYPE_EMPTY;
+    inner->widget.layout = NULL;
+
+    i_destroy_visual(form);
+    dform_compose(form);
+
+    if (is_cell == TRUE)
+        rect = dlayout_fcell_rect(form->dlayout, form->fform->layout, flayout, col, row);
+    else
+        rect = dlayout_flayout_rect(form->dlayout, form->fform->layout, flayout);
+
+    i_path_at_mouse(form->dlayout, form->fform->layout, form->embeds, form->glayout, rect.pos.x + rect.size.width / 2, rect.pos.y + rect.size.height / 2, form->sel_path, &form->sel);
+    nsel = i_path_truncate(form->sel_path, flayout);
+    /* The step can be a margin, without a valid column or row */
+    if (is_cell == FALSE)
+    {
+        nsel->elem = ekLAYELEM_LAYOUT;
+        nsel->col = 0;
+        nsel->row = 0;
+    }
+
+    form->sel = *nsel;
+    inspect_set(inspect, form);
+    i_propedit_set(form, propedit, &form->sel);
+    i_need_save(form, TRUE);
+
+    /* The Property Editor is no longer editing the reduced layout */
+    flayout_destroy(&reduced);
+    return TRUE;
 }
 
 /*---------------------------------------------------------------------------*/
@@ -1960,7 +2722,28 @@ void dform_origin(DForm *form, const V2Df origin)
 
 /*---------------------------------------------------------------------------*/
 
-void dform_insert_col(DForm *form, const DSelect *sel, const uint32_t col_id)
+/* After adding/removing columns/rows: The selection path ends in the modified layout */
+static void i_sel_path_truncate(DForm *form)
+{
+    uint32_t i, n;
+    cassert_no_null(form);
+    n = arrst_size(form->sel_path, DSelect);
+    for (i = 0; i < n; ++i)
+    {
+        DSelect *nsel = arrst_get(form->sel_path, i, DSelect);
+        if (nsel->dlayout == form->sel.dlayout)
+        {
+            *nsel = form->sel;
+            while (arrst_size(form->sel_path, DSelect) > i + 1)
+                arrst_delete(form->sel_path, i + 1, NULL, DSelect);
+            return;
+        }
+    }
+}
+
+/*---------------------------------------------------------------------------*/
+
+void dform_insert_col(DForm *form, Panel *inspect, const DSelect *sel, const uint32_t col_id)
 {
     uint32_t i, n;
     cassert_no_null(form);
@@ -1976,18 +2759,20 @@ void dform_insert_col(DForm *form, const DSelect *sel, const uint32_t col_id)
     {
         Cell *cell = layout_cell(sel->glayout, col_id, i);
         cell_force_size(cell, i_EMPTY_CELL_WIDTH, i_EMPTY_CELL_HEIGHT);
-        i_cell_obj_name(form, sel->flayout, col_id, i);
+        i_cell_empty_name(sel->flayout, col_id, i);
     }
 
     dform_compose(form);
     i_need_save(form, TRUE);
     form->sel = *sel;
     form->sel.col = col_id;
+    i_sel_path_truncate(form);
+    inspect_set(inspect, form);
 }
 
 /*---------------------------------------------------------------------------*/
 
-void dform_insert_row(DForm *form, const DSelect *sel, const uint32_t row_id)
+void dform_insert_row(DForm *form, Panel *inspect, const DSelect *sel, const uint32_t row_id)
 {
     uint32_t i, n;
     cassert_no_null(form);
@@ -2003,18 +2788,20 @@ void dform_insert_row(DForm *form, const DSelect *sel, const uint32_t row_id)
     {
         Cell *cell = layout_cell(sel->glayout, i, row_id);
         cell_force_size(cell, i_EMPTY_CELL_WIDTH, i_EMPTY_CELL_HEIGHT);
-        i_cell_obj_name(form, sel->flayout, i, row_id);
+        i_cell_empty_name(sel->flayout, i, row_id);
     }
 
     dform_compose(form);
     i_need_save(form, TRUE);
     form->sel = *sel;
     form->sel.row = row_id;
+    i_sel_path_truncate(form);
+    inspect_set(inspect, form);
 }
 
 /*---------------------------------------------------------------------------*/
 
-void dform_remove_col(DForm *form, const DSelect *sel, const uint32_t col_id)
+void dform_remove_col(DForm *form, Panel *inspect, const DSelect *sel, const uint32_t col_id)
 {
     uint32_t n, col = col_id;
     cassert_no_null(form);
@@ -2034,11 +2821,13 @@ void dform_remove_col(DForm *form, const DSelect *sel, const uint32_t col_id)
     i_need_save(form, TRUE);
     form->sel = *sel;
     form->sel.col = col;
+    i_sel_path_truncate(form);
+    inspect_set(inspect, form);
 }
 
 /*---------------------------------------------------------------------------*/
 
-void dform_remove_row(DForm *form, const DSelect *sel, const uint32_t row_id)
+void dform_remove_row(DForm *form, Panel *inspect, const DSelect *sel, const uint32_t row_id)
 {
     uint32_t n, row = row_id;
     cassert_no_null(form);
@@ -2058,6 +2847,8 @@ void dform_remove_row(DForm *form, const DSelect *sel, const uint32_t row_id)
     i_need_save(form, TRUE);
     form->sel = *sel;
     form->sel.row = row;
+    i_sel_path_truncate(form);
+    inspect_set(inspect, form);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -2510,9 +3301,252 @@ FCell *dform_sel_fcell(const DSelect *sel)
 
 void dform_draw(const DForm *form, const widget_t swidget, const Font *default_font, const Font *bold_font, const cmode_t cmode, const DColors *colors, const char_t *form_name, const bool_t focus, DCtx *ctx)
 {
+    const DSelect *colrow = NULL;
     cassert_no_null(form);
     cassert_no_null(form->fform);
-    dlayout_draw(form->dlayout, form->fform->layout, form->glayout, &form->hover, &form->sel, swidget, default_font, bold_font, cmode, colors, form_name, focus, ctx);
+
+    /* Layout node selected (main or sublayout): Highlight the (col, row) of its child cell in the selection path */
+    if (form->sel.flayout != NULL)
+    {
+        const DLayout *dlayout = NULL;
+        if (form->sel.elem == ekLAYELEM_CELL)
+        {
+            /* NULL if the cell doesn't contain a sublayout (own or embedded) */
+            const DCell *dcell = dlayout_cell(form->sel.dlayout, form->sel.col, form->sel.row);
+            cassert_no_null(dcell);
+            dlayout = dcell->sublayout;
+        }
+        else
+        {
+            dlayout = form->sel.dlayout;
+        }
+
+        if (dlayout != NULL)
+        {
+            arrst_foreach_const(nsel, form->sel_path, DSelect)
+                if (nsel->dlayout == dlayout && nsel->elem == ekLAYELEM_CELL)
+                    colrow = nsel;
+            arrst_end()
+        }
+    }
+
+    dlayout_draw(form->dlayout, form->fform->layout, form->embeds, form->glayout, &form->hover, &form->sel, colrow, swidget, default_font, bold_font, cmode, colors, form_name, focus, ctx);
+}
+
+/*---------------------------------------------------------------------------*/
+
+static const FCell *i_parent_cell(const FLayout *flayout, const FLayout *sublayout)
+{
+    cassert_no_null(flayout);
+    arrst_foreach_const(fcell, flayout->cells, FCell)
+        if (fcell->type == ekCELL_TYPE_LAYOUT)
+        {
+            const FCell *pcell = NULL;
+            if (fcell->widget.layout == sublayout)
+                return fcell;
+
+            pcell = i_parent_cell(fcell->widget.layout, sublayout);
+            if (pcell != NULL)
+                return pcell;
+        }
+    arrst_end()
+    return NULL;
+}
+
+/*---------------------------------------------------------------------------*/
+
+void dform_cell_name(const DForm *form, FCell *fcell, const char_t *name)
+{
+    cassert_no_null(fcell);
+    /* Same name: An automatic name doesn't become a user name */
+    if (str_equ(fcell->name, name) == TRUE)
+        return;
+
+    if (str_empty_c(name) == TRUE)
+    {
+        /* Empty name: Back to automatic naming */
+        fcell->user_name = FALSE;
+        i_cell_autoname(form, fcell);
+    }
+    else
+    {
+        fcell->user_name = TRUE;
+        str_upd(&fcell->name, name);
+    }
+}
+
+/*---------------------------------------------------------------------------*/
+
+static void i_path_prefix(String **path, const FCell *fcell)
+{
+    String *npath = NULL;
+    cassert_no_null(path);
+    cassert_no_null(fcell);
+    npath = str_printf("%s.%s", tc(fcell->name), tc(*path));
+    str_destroy(path);
+    *path = npath;
+}
+
+/*---------------------------------------------------------------------------*/
+
+/* Empty cells are skipped at runtime, so they never clash */
+static bool_t i_own_dup(const FLayout *flayout, const char_t *name, const FCell *except, String **path)
+{
+    cassert_no_null(flayout);
+    cassert_no_null(path);
+    arrst_foreach_const(fcell, flayout->cells, FCell)
+        if (fcell != except && fcell->type != ekCELL_TYPE_EMPTY && str_equ(fcell->name, name) == TRUE)
+        {
+            *path = str_c(name);
+            return TRUE;
+        }
+
+        if (fcell->type == ekCELL_TYPE_LAYOUT)
+        {
+            if (i_own_dup(fcell->widget.layout, name, except, path) == TRUE)
+            {
+                i_path_prefix(path, fcell);
+                return TRUE;
+            }
+        }
+    arrst_end()
+    return FALSE;
+}
+
+/*---------------------------------------------------------------------------*/
+
+/* Same order as the runtime search: Own cells first, then the embedded layouts */
+static bool_t i_embed_dup(const FLayout *flayout, const FEmbeds *embeds, const char_t *name, String **path)
+{
+    cassert_no_null(flayout);
+    arrst_foreach_const(fcell, flayout->cells, FCell)
+        const FLayout *sublayout = i_sublayout(embeds, fcell);
+        if (sublayout != NULL)
+        {
+            bool_t dup = FALSE;
+            if (fcell->type == ekCELL_TYPE_EMBED)
+                dup = i_own_dup(sublayout, name, NULL, path);
+
+            if (dup == FALSE)
+                dup = i_embed_dup(sublayout, embeds, name, path);
+
+            if (dup == TRUE)
+            {
+                i_path_prefix(path, fcell);
+                return TRUE;
+            }
+        }
+    arrst_end()
+    return FALSE;
+}
+
+/*---------------------------------------------------------------------------*/
+
+/* 'path' (optional) is the location of the first cell with the same name */
+bool_t dform_cell_name_dup(const DForm *form, const FCell *fcell, String **path)
+{
+    String *dpath = NULL;
+    bool_t dup = FALSE;
+    cassert_no_null(form);
+    cassert_no_null(form->fform);
+    cassert_no_null(fcell);
+    if (fcell->type == ekCELL_TYPE_EMPTY)
+        return FALSE;
+
+    dup = i_own_dup(form->fform->layout, tc(fcell->name), fcell, &dpath);
+
+    /* The other cell is directly in main layout */
+    if (dup == TRUE && str_equ(dpath, tc(fcell->name)) == TRUE)
+    {
+        str_destroy(&dpath);
+        dpath = str_printf("%s (%s)", tc(fcell->name), gui_text(TEXT_MAIN_LAYOUT));
+    }
+
+    if (dup == FALSE)
+        dup = i_embed_dup(form->fform->layout, form->embeds, tc(fcell->name), &dpath);
+
+    if (dup == TRUE && path != NULL)
+        *path = dpath;
+    else
+        str_destopt(&dpath);
+
+    return dup;
+}
+
+/*---------------------------------------------------------------------------*/
+
+color_t dform_dup_color(void)
+{
+    return gui_alt_color(color_rgb(200, 0, 0), color_rgb(255, 100, 100));
+}
+
+/*---------------------------------------------------------------------------*/
+
+const char_t *dform_layout_name(const DForm *form, const FLayout *flayout)
+{
+    cassert_no_null(form);
+    cassert_no_null(form->fform);
+    if (flayout != form->fform->layout)
+    {
+        const FCell *pcell = i_parent_cell(form->fform->layout, flayout);
+        cassert_no_null(pcell);
+        return tc(pcell->name);
+    }
+    else
+    {
+        return gui_text(TEXT_MAIN_LAYOUT);
+    }
+}
+
+/*---------------------------------------------------------------------------*/
+
+/*
+ * Object inspector: one row per object.
+ * - Row 0: Main layout (sel_path[0])
+ * - Row k (k >= 1): Cell (widget or sublayout) selected in sel_path[k - 1]
+ * Only the last sel_path element can be a non-cell (margin) selection.
+ */
+static const DSelect *i_inspect_cellsel(const DForm *form, const uint32_t row)
+{
+    const DSelect *sel = NULL;
+    cassert_no_null(form);
+    cassert(row > 0);
+    sel = arrst_get_const(form->sel_path, row - 1, DSelect);
+    cassert_no_null(sel);
+    cassert(sel->elem == ekLAYELEM_CELL);
+    return sel;
+}
+
+/*---------------------------------------------------------------------------*/
+
+static const char_t *i_layout_type_text(const FLayout *flayout)
+{
+    uint32_t ncols = flayout_ncols(flayout);
+    uint32_t nrows = flayout_nrows(flayout);
+    if (ncols == 1 && nrows == 1)
+        return gui_text(TEXT_SINGLE_LAYOUT);
+    else if (ncols == 1)
+        return gui_text(TEXT_VERT_LAYOUT);
+    else if (nrows == 1)
+        return gui_text(TEXT_HORZ_LAYOUT);
+    else
+        return gui_text(TEXT_GRID_LAYOUT);
+}
+
+/*---------------------------------------------------------------------------*/
+
+static const Image *i_layout_icon(const FLayout *flayout)
+{
+    uint32_t ncols = flayout_ncols(flayout);
+    uint32_t nrows = flayout_nrows(flayout);
+    if (ncols == 1 && nrows == 1)
+        return gui_image(SLAYOUT16_PNG);
+    else if (ncols == 1)
+        return gui_image(VLAYOUT16_PNG);
+    else if (nrows == 1)
+        return gui_image(HLAYOUT16_PNG);
+    else
+        return gui_image(GLAYOUT16_PNG);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -2526,10 +3560,11 @@ uint32_t dform_selpath_size(const DForm *form)
     {
         const DSelect *last = arrst_last_const(form->sel_path, DSelect);
         cassert(last->dlayout != NULL);
+        /* Main layout + one row per selected cell */
         if (last->elem == ekLAYELEM_CELL)
-            return n * 2;
+            return n + 1;
         else
-            return (n - 1) * 2 + 1;
+            return n;
     }
 
     return 0;
@@ -2537,9 +3572,9 @@ uint32_t dform_selpath_size(const DForm *form)
 
 /*---------------------------------------------------------------------------*/
 
-const char_t* dform_cell_type(const celltype_t type)
+const char_t *dform_cell_type(const celltype_t type)
 {
-    switch(type)
+    switch (type)
     {
     case ekCELL_TYPE_EMPTY:
         return gui_text(TEXT_CELL_EMPTY);
@@ -2589,6 +3624,8 @@ const char_t* dform_cell_type(const celltype_t type)
         return gui_text(TEXT_CELL_VLINE);
     case ekCELL_TYPE_LAYOUT:
         return gui_text(TEXT_CELL_LAYOUT);
+    case ekCELL_TYPE_EMBED:
+        return gui_text(TEXT_CELL_EMBED);
     default:
         cassert_default(type);
     }
@@ -2600,7 +3637,7 @@ const char_t* dform_cell_type(const celltype_t type)
 
 const Image *dform_cell_icon(const celltype_t type)
 {
-    switch(type)
+    switch (type)
     {
     case ekCELL_TYPE_EMPTY:
         return NULL;
@@ -2650,6 +3687,8 @@ const Image *dform_cell_icon(const celltype_t type)
         return gui_image(VLINE16_PNG);
     case ekCELL_TYPE_LAYOUT:
         return gui_image(LCELL16_PNG);
+    case ekCELL_TYPE_EMBED:
+        return gui_image(ELAYOUT16_PNG);
     default:
         cassert_default(type);
     }
@@ -2661,80 +3700,67 @@ const Image *dform_cell_icon(const celltype_t type)
 
 const char_t *dform_selpath_caption(const DForm *form, const uint32_t col, const uint32_t row)
 {
-    const DSelect *sel = NULL;
     cassert_no_null(form);
-    sel = arrst_get_const(form->sel_path, row / 2, DSelect);
     cassert(col <= 1);
-    cassert_no_null(sel);
-    cassert_no_null(sel->dlayout);
-    cassert_no_null(sel->flayout);
 
-    /* Even rows == layout */
-    if (row % 2 == 0)
+    /* Main layout */
+    if (row == 0)
     {
         if (col == 0)
-        {
-            return tc(sel->flayout->name);
-        }
+            return gui_text(TEXT_MAIN_LAYOUT);
         else
-        {
-            if (arrst_size(sel->flayout->cols, FColumn) == 1 && arrst_size(sel->flayout->rows, FRow) == 1)
-                return gui_text(TEXT_SINGLE_LAYOUT);
-            else if (arrst_size(sel->flayout->cols, FColumn) == 1)
-                return gui_text(TEXT_VERT_LAYOUT);
-            else if (arrst_size(sel->flayout->rows, FRow) == 1)
-                return gui_text(TEXT_HORZ_LAYOUT);
-            else
-                return gui_text(TEXT_GRID_LAYOUT);
-        }
+            return i_layout_type_text(form->fform->layout);
     }
-    /* Odd rows == cell */
+    /* Cell: widget or sublayout */
     else
     {
-        const FCell *cell = i_sel_fcell(sel);
+        const FCell *cell = i_sel_fcell(i_inspect_cellsel(form, row));
         if (col == 0)
-        {
             return tc(cell->name);
-        }
+        else if (cell->type == ekCELL_TYPE_LAYOUT)
+            return i_layout_type_text(cell->widget.layout);
         else
-        {
-            cassert(col == 1);
             return dform_cell_type(cell->type);
-        }
     }
+}
+
+/*---------------------------------------------------------------------------*/
+
+color_t dform_selpath_color(const DForm *form, const uint32_t col, const uint32_t row)
+{
+    cassert_no_null(form);
+    if (col == 0 && row > 0)
+    {
+        const DSelect *sel = i_inspect_cellsel(form, row);
+        const FCell *cell = i_sel_fcell(sel);
+        if (i_sel_in_embed(form->sel_path, sel) == FALSE && dform_cell_name_dup(form, cell, NULL) == TRUE)
+            return dform_dup_color();
+    }
+
+    return kCOLOR_DEFAULT;
 }
 
 /*---------------------------------------------------------------------------*/
 
 const Image *dform_selpath_icon(const DForm *form, const uint32_t col, const uint32_t row)
 {
-    const DSelect *sel = NULL;
     cassert_no_null(form);
-    sel = arrst_get_const(form->sel_path, row / 2, DSelect);
     cassert(col <= 1);
-    cassert_no_null(sel);
-    cassert_no_null(sel->dlayout);
-    cassert_no_null(sel->flayout);
-
     if (col == 0)
     {
-        /* Even rows == layout */
-        if (row % 2 == 0)
+        /* Main layout */
+        if (row == 0)
         {
-            if (arrst_size(sel->flayout->cols, FColumn) == 1 && arrst_size(sel->flayout->rows, FRow) == 1)
-                return gui_image(SLAYOUT16_PNG);
-            else if (arrst_size(sel->flayout->cols, FColumn) == 1)
-                return gui_image(VLAYOUT16_PNG);
-            else if (arrst_size(sel->flayout->rows, FRow) == 1)
-                return gui_image(HLAYOUT16_PNG);
-            else
-                return gui_image(GLAYOUT16_PNG);
+            return i_layout_icon(form->fform->layout);
         }
-        /* Odd rows == cell */
+        /* Cell: widget or sublayout */
         else
         {
-            const FCell *cell = i_sel_fcell(sel);
-            return dform_cell_icon(cell->type);
+            const FCell *cell = i_sel_fcell(i_inspect_cellsel(form, row));
+            if (cell->type == ekCELL_TYPE_LAYOUT)
+                return i_layout_icon(cell->widget.layout);
+            else
+                return dform_cell_icon(cell->type);
         }
     }
 
@@ -2745,50 +3771,24 @@ const Image *dform_selpath_icon(const DForm *form, const uint32_t col, const uin
 
 void dform_inspect_select(DForm *form, Panel *propedit, const uint32_t row)
 {
-    const DSelect *sel = NULL;
-    bool_t laysel = FALSE;
-    uint32_t i = row / 2;
-    uint32_t n;
     cassert_no_null(form);
-    sel = arrst_get_const(form->sel_path, i, DSelect);
-    n = arrst_size(form->sel_path, DSelect);
 
+    /* Main layout */
+    if (row == 0)
     {
-        const DSelect *lsel = arrst_last_const(form->sel_path, DSelect);
-        cassert_no_null(lsel);
-        laysel = lsel->elem != ekLAYELEM_CELL;
+        DSelect laysel = *arrst_first_const(form->sel_path, DSelect);
+        cassert(laysel.flayout == form->fform->layout);
+        if (laysel.elem == ekLAYELEM_CELL)
+            laysel.elem = ekLAYELEM_LAYOUT;
+        form->sel = laysel;
+        i_propedit_set(form, propedit, &laysel);
     }
-
-    /* Even rows == layout */
-    if (row % 2 == 0)
-    {
-        /* This layout has a cell below */
-        if (laysel == FALSE || i < n - 1)
-        {
-            DSelect propsel;
-            propsel.dlayout = sel->dlayout;
-            propsel.flayout = sel->flayout;
-            propsel.glayout = sel->glayout;
-            propsel.elem = ekLAYELEM_LAYOUT;
-            propsel.col = sel->col;
-            propsel.row = sel->row;
-            form->sel = propsel;
-            propedit_set(propedit, form, &propsel);
-        }
-        else
-        {
-            /* This layout is the final leaf in object inspector */
-            cassert(sel->elem != ekLAYELEM_CELL);
-            form->sel = *sel;
-            propedit_set(propedit, form, sel);
-        }
-    }
-    /* Odd rows == cell */
+    /* Cell: widget or sublayout */
     else
     {
-        cassert(sel->elem == ekLAYELEM_CELL);
-        form->sel = *sel;
-        propedit_set(propedit, form, sel);
+        const DSelect *cellsel = i_inspect_cellsel(form, row);
+        form->sel = *cellsel;
+        i_propedit_set(form, propedit, cellsel);
     }
 }
 
@@ -2810,6 +3810,17 @@ static void i_center_window(const Window *parent, Window *window)
 void dform_set_need_save(DForm *form)
 {
     i_need_save(form, TRUE);
+}
+
+/*---------------------------------------------------------------------------*/
+
+/* The form has changes not yet registered in the undo stack */
+bool_t dform_is_changed(const DForm *form)
+{
+    const UndoFrame *frame = NULL;
+    cassert_no_null(form);
+    frame = arrst_get_const(form->undo_stack, form->undo_pos, UndoFrame);
+    return !dbind_equ(form->fform, frame->fform, FForm);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -2848,7 +3859,7 @@ void dform_simulate_resizable(DForm *form, const char_t *form_name, Window *wind
     cassert_no_null(form);
     cassert_no_null(form->fform);
     resource_path = designer_folder_path(form->app);
-    layout = flayout_to_gui(form->fform->layout, resource_path, i_EMPTY_CELL_WIDTH, i_EMPTY_CELL_HEIGHT);
+    layout = flayout_to_gui(form->fform->layout, form->embeds, resource_path, i_EMPTY_CELL_WIDTH, i_EMPTY_CELL_HEIGHT);
     panel_layout(panel, layout);
     window_panel(rwindow, panel);
     i_center_window(window, rwindow);
@@ -2857,4 +3868,3 @@ void dform_simulate_resizable(DForm *form, const char_t *form_name, Window *wind
     window_destroy(&rwindow);
     str_destroy(&name);
 }
-

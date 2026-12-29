@@ -10,7 +10,6 @@
 
 /* Operating System native scrollbar */
 
-#include "osscroll_gtk.inl"
 #include "osgui_gtk.inl"
 #include "oscontrol_gtk.inl"
 #include "osglobals_gtk.inl"
@@ -37,6 +36,18 @@ struct _osscroll_t
 
 static const real64_t i_FADE_WAIT = 1.;
 static const real64_t i_FADE_DURATION = .25;
+
+/*---------------------------------------------------------------------------*/
+
+static void i_set_opacity(GtkWidget *widget, const real64_t opacity)
+{
+#if GTK_CHECK_VERSION(3, 8, 0)
+    gtk_widget_set_opacity(widget, opacity);
+#else
+    unref(widget);
+    unref(opacity);
+#endif
+}
 
 /*---------------------------------------------------------------------------*/
 
@@ -116,7 +127,7 @@ static gboolean i_OnScrollEnter(GtkWidget *widget, GdkEventCrossing *event, OSSc
         gtk_widget_queue_resize(scroll->widget);
         scroll->is_hovering = TRUE;
         scroll->elapsed = 0;
-        gtk_widget_set_opacity(scroll->widget, 1);
+        i_set_opacity(scroll->widget, 1);
         i_resync(scroll);
     }
 
@@ -156,6 +167,24 @@ static GtkWidget *i_parent(const OSScroll *scroll)
 
 /*---------------------------------------------------------------------------*/
 
+static gboolean i_OnScrollWheel(GtkWidget *widget, GdkEventScroll *event, OSScroll *scroll)
+{
+    GtkWidget *parent = NULL;
+    gint x = 0, y = 0;
+    bool_t hbar = FALSE;
+    cassert_no_null(scroll);
+    cassert_no_null(event);
+    cassert_unref(scroll->widget == widget, widget);
+    cassert(scroll->control->type == ekGUI_TYPE_CUSTOMVIEW);
+    parent = i_parent(scroll);
+    gtk_widget_translate_coordinates(scroll->widget, parent, (gint)event->x, (gint)event->y, &x, &y);
+    hbar = (bool_t)(scroll->orient == GTK_ORIENTATION_HORIZONTAL);
+    _osview_scroll_wheel(cast(scroll->control, OSView), event, (real32_t)x, (real32_t)y, hbar);
+    return TRUE;
+}
+
+/*---------------------------------------------------------------------------*/
+
 static OSScroll *i_scroll_create(GtkOrientation orient, OSControl *control)
 {
     OSScroll *scroll = heap_new0(OSScroll);
@@ -172,6 +201,7 @@ static OSScroll *i_scroll_create(GtkOrientation orient, OSControl *control)
     gtk_widget_show(scroll->widget);
     g_signal_connect(scroll->widget, "realize", G_CALLBACK(i_OnRealize), (gpointer)scroll);
     g_signal_connect(scroll->widget, "value-changed", G_CALLBACK(i_OnScrollMoved), (gpointer)scroll);
+    g_signal_connect(scroll->widget, "scroll-event", G_CALLBACK(i_OnScrollWheel), (gpointer)scroll);
     g_signal_connect(scroll->widget, "enter-notify-event", G_CALLBACK(i_OnScrollEnter), (gpointer)scroll);
     g_signal_connect(scroll->widget, "leave-notify-event", G_CALLBACK(i_OnScrollLeave), (gpointer)scroll);
     return scroll;
@@ -265,7 +295,7 @@ void _osscroll_visible(OSScroll *scroll, const bool_t visible)
         if (was_hidden == TRUE && scroll->is_overlay == TRUE)
         {
             scroll->elapsed = 0;
-            gtk_widget_set_opacity(scroll->widget, 1);
+            i_set_opacity(scroll->widget, 1);
         }
     }
     else
@@ -336,7 +366,7 @@ void _osscroll_sync(OSScroll *scroll)
         scroll->is_overlay = overlay;
 
         if (overlay == FALSE)
-            gtk_widget_set_opacity(scroll->widget, 1);
+            i_set_opacity(scroll->widget, 1);
     }
 
     {
@@ -366,7 +396,7 @@ void _osscroll_activity(OSScroll *scroll)
     if (scroll->is_overlay == TRUE)
     {
         scroll->elapsed = 0;
-        gtk_widget_set_opacity(scroll->widget, 1);
+        i_set_opacity(scroll->widget, 1);
     }
 }
 
@@ -381,7 +411,7 @@ bool_t _osscroll_transition(OSScroll *scroll, const real64_t prtime, const real6
     if (scroll->is_hovering == TRUE)
     {
         scroll->elapsed = 0;
-        gtk_widget_set_opacity(scroll->widget, 1);
+        i_set_opacity(scroll->widget, 1);
         return TRUE;
     }
 
@@ -394,65 +424,12 @@ bool_t _osscroll_transition(OSScroll *scroll, const real64_t prtime, const real6
     else if (scroll->elapsed < i_FADE_WAIT + i_FADE_DURATION)
     {
         real64_t alpha = 1. - (scroll->elapsed - i_FADE_WAIT) / i_FADE_DURATION;
-        gtk_widget_set_opacity(scroll->widget, alpha);
+        i_set_opacity(scroll->widget, alpha);
         return TRUE;
     }
     else
     {
-        gtk_widget_set_opacity(scroll->widget, 0);
+        i_set_opacity(scroll->widget, 0);
         return FALSE;
     }
-}
-
-/*---------------------------------------------------------------------------*/
-
-gui_scroll_t _osscroll_wheel_event(const GdkEventScroll *event, gui_orient_t *orient)
-{
-    bool_t shift = FALSE;
-    gdouble delta = 0;
-    cassert_no_null(event);
-    cassert_no_null(orient);
-    shift = (bool_t)((event->state & GDK_SHIFT_MASK) != 0);
-    *orient = ekGUI_VERTICAL;
-
-    switch (event->direction)
-    {
-    case GDK_SCROLL_UP:
-        delta = -1;
-        break;
-    case GDK_SCROLL_DOWN:
-        delta = 1;
-        break;
-    case GDK_SCROLL_LEFT:
-        *orient = ekGUI_HORIZONTAL;
-        delta = -1;
-        break;
-    case GDK_SCROLL_RIGHT:
-        *orient = ekGUI_HORIZONTAL;
-        delta = 1;
-        break;
-    case GDK_SCROLL_SMOOTH:
-        if (event->delta_x != 0)
-        {
-            *orient = ekGUI_HORIZONTAL;
-            delta = event->delta_x;
-        }
-        else
-        {
-            delta = event->delta_y;
-        }
-        break;
-    default:
-        cassert_default(event->direction);
-    }
-
-    if (*orient == ekGUI_VERTICAL && shift == TRUE)
-        *orient = ekGUI_HORIZONTAL;
-
-    if (delta > 0)
-        return ekGUI_SCROLL_STEP_RIGHT;
-    else if (delta < 0)
-        return ekGUI_SCROLL_STEP_LEFT;
-
-    return ENUM_MAX(gui_scroll_t);
 }

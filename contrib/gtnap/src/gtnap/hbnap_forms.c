@@ -5,6 +5,7 @@
 #include "hbnap.h"
 #include "gtnap.inl"
 #include "hbnap.ch"
+#include <core/strings.h>
 
 /*---------------------------------------------------------------------------*/
 
@@ -46,7 +47,14 @@ HB_FUNC(HBNAP_FORMS_LOAD)
     const char_t *pathname = hb_parcx(1);
     const char_t *resource_path = hb_parcx(2);
     uint32_t flags = hb_parni(3);
-    HbNapForm *form = hbnap_forms_load(pathname, resource_path, flags);
+    String *error = NULL;
+    HbNapForm *form = hbnap_forms_load(pathname, resource_path, flags, &error);
+
+    /* Optional parameter by reference: empty if the form has been loaded */
+    if (HB_ISBYREF(4))
+        hb_storc(error != NULL ? tc(error) : "", 4);
+
+    str_destopt(&error);
     hb_retptr(form);
 }
 

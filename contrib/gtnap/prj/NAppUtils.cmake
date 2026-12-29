@@ -46,6 +46,12 @@ endfunction()
 function(nap_check_webview_support)
     set(WEB_SUPPORT_INFO "" CACHE INTERNAL "")
 
+    # Web support disabled by user
+    if (NOT NAPPGUI_WEB)
+        set(WEB_SUPPORT "NO" CACHE INTERNAL "")
+        return()
+    endif()
+
     if (WIN32)
         if (${CMAKE_CXX_COMPILER_ID} STREQUAL MSVC)
             # Visual Studio 2013 and lower doesn't support the WebView2 compilation

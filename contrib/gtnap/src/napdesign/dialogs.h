@@ -6,6 +6,8 @@ void dialog_dbind(void);
 
 void dialog_form_name_exists(Window *parent, const Font *font, const char_t *name);
 
+void dialog_read_form_error(Window *parent, const Font *font, const char_t *name, const fferror_t error);
+
 void dialog_no_remove_col(Window *parent, const Font *font, const char_t *layout_name);
 
 void dialog_no_remove_row(Window *parent, const Font *font, const char_t *layout_name);
@@ -14,7 +16,13 @@ bool_t dialog_new_form(Window *parent, const Font *font, String **filename, Stri
 
 bool_t dialog_props_form(Window *parent, const Font *font, String **filename, String **desc);
 
-bool_t dialog_remove_form(Window *parent, const Font *font, const char_t *name);
+bool_t dialog_remove_form(Window *parent, const Font *font, const char_t *name, const ArrPt(String) *unread);
+
+void dialog_form_in_use(Window *parent, const Font *font, const char_t *name, const ArrPt(String) *users);
+
+bool_t dialog_rename_form(Window *parent, const Font *font, const char_t *name, const char_t *new_name, const ArrPt(String) *users, const ArrPt(String) *unread);
+
+void dialog_rename_error(Window *parent, const Font *font, const char_t *name, const char_t *failed_name);
 
 bool_t dialog_remove_col(Window *parent, const Font *font, const char_t *layout_name, const uint32_t col);
 
@@ -73,3 +81,7 @@ FLayout *dialog_vertical_layout(Window *parent, const Font *font, const DSelect 
 FLayout *dialog_horizontal_layout(Window *parent, const Font *font, const DSelect *sel);
 
 FLayout *dialog_grid_layout(Window *parent, const Font *font, const DSelect *sel);
+
+FEmbed *dialog_embed_layout(Window *parent, const Font *font, const DSelect *sel, const ArrPt(String) *forms, const char_t *current);
+
+void dialog_embed_cyclic(Window *parent, const Font *font);

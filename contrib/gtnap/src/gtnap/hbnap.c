@@ -574,9 +574,9 @@ static void i_OnFormResize(HbNapForm *form, Event *e)
 
 /*---------------------------------------------------------------------------*/
 
-HbNapForm *hbnap_forms_load(const char_t *pathname, const char_t *resource_path, const uint32_t flags)
+HbNapForm *hbnap_forms_load(const char_t *pathname, const char_t *resource_path, const uint32_t flags, String **error)
 {
-    NForm *form = nform_from_file(pathname, NULL);
+    NForm *form = nform_from_file(pathname, error);
     if (form != NULL)
     {
         HbNapForm *gtform = heap_new0(HbNapForm);
@@ -1545,7 +1545,7 @@ static uint32_t i_count_db_children(HbNapFArea2 *parea, HB_ULONG precno, HbNapFA
     key = hb_itemDo(parea->relkey, 0);
     SELF_SEEK(carea->area, HB_FALSE, key, HB_FALSE);
     SELF_FOUND(carea->area, &found);
-    if (found == HB_TRUE)
+    if (found != HB_FALSE)
     {
         HB_BOOL eof = HB_FALSE;
         SELF_EOF(carea->area, &eof);
@@ -1604,7 +1604,7 @@ static void i_build_children(HbNapFDBConn *dbconn, NodeSt(HbNapFNode) *parent, u
     SELF_SEEK(carea->area, HB_FALSE, key, HB_FALSE);
 
     SELF_FOUND(carea->area, &found);
-    if (found == HB_TRUE)
+    if (found != HB_FALSE)
     {
         HB_BOOL eof = HB_FALSE;
         uint32_t nareas = arrst_size(dbconn->areas, HbNapFArea2);

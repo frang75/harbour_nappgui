@@ -8,6 +8,7 @@
 #include <core/stream.h>
 #include <core/strings.h>
 #include <sewer/cassert.h>
+#include <sewer/ptr.h>
 
 /*---------------------------------------------------------------------------*/
 
@@ -26,26 +27,54 @@ FForm *fform_create(void)
 
 /*---------------------------------------------------------------------------*/
 
-FForm *fform_read(Stream *stm)
+FForm *fform_read(Stream *stm, fferror_t *error)
 {
     FForm *form = heap_new0(FForm);
+    fferror_t err = ekFFORM_OK;
     uint16_t header = stm_read_u16(stm);
 
     /* New form structure */
     if (header == i_FORM_HEADER)
     {
         uint16_t version = stm_read_u16(stm);
-        form->description = str_read(stm);
-        form->layout = flayout_read(stm);
-        unref(version);
+        if (version <= i_VERSION)
+        {
+            form->description = str_read(stm);
+            if (stm_state(stm) == ekSTOK)
+            {
+                uint16_t lvers = stm_read_u16(stm);
+                if (lvers <= flayout_version())
+                    form->layout = flayout_read_with_vers(stm, lvers);
+                else
+                    err = ekFFORM_NEWER;
+            }
+        }
+        else
+        {
+            err = ekFFORM_NEWER;
+        }
     }
-    /* Old version, just a FLayout */
-    else
+    /* Old version, just a FLayout.
+       Current versions always write the form header, so a higher layout version is not a newer form */
+    else if (header <= flayout_version())
     {
         form->description = str_c("");
         form->layout = flayout_read_with_vers(stm, header);
     }
 
+    if (err == ekFFORM_OK && (form->layout == NULL || stm_state(stm) != ekSTOK))
+        err = ekFFORM_CORRUPT;
+
+    if (err != ekFFORM_OK)
+    {
+        if (form->description != NULL)
+            str_destroy(&form->description);
+        if (form->layout != NULL)
+            flayout_destroy(&form->layout);
+        heap_delete(&form, FForm);
+    }
+
+    ptr_assign(error, err);
     return form;
 }
 

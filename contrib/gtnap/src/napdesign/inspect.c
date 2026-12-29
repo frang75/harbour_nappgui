@@ -72,6 +72,7 @@ static void i_OnTableData(InspectData *data, Event *e)
         const EvTbPos *pos = event_params(e, EvTbPos);
         cell->text = dform_selpath_caption(data->form, pos->col, pos->row);
         cell->icon = dform_selpath_icon(data->form, pos->col, pos->row);
+        cell->color = dform_selpath_color(data->form, pos->col, pos->row);
         cell->align = ekLEFT;
         break;
     }

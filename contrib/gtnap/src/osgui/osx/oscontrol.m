@@ -485,12 +485,12 @@ static BOOL i_check_control_frame(NSView *object)
         NSRect object_frame;
         parent_frame = [[object superview] frame];
         object_frame = [object frame];
-        cassert(parent_frame.origin.x >= 0.f);
-        cassert(parent_frame.origin.y >= 0.f);
-        cassert(parent_frame.size.width >= 0.f);
-        cassert(parent_frame.size.height >= 0.f);
-        cassert(object_frame.origin.x >= 0.f);
-        cassert(object_frame.origin.y >= 0.f);
+        cassert(parent_frame.origin.x >= 0);
+        cassert(parent_frame.origin.y >= 0);
+        cassert(parent_frame.size.width >= 0);
+        cassert(parent_frame.size.height >= 0);
+        cassert(object_frame.origin.x >= 0);
+        cassert(object_frame.origin.y >= 0);
     }
     return YES;
 }
@@ -605,7 +605,7 @@ OSControl *_oscontrol_parent(const OSControl *control)
     cassert([cast(control, NSObject) isKindOfClass:[NSView class]] == YES);
     cassert(i_oscontrol_type(cast(control, NSView)) != ENUM_MAX(gui_type_t));
     parent = [cast(control, NSView) superview];
-    return cast(parent, OSControl);
+    return parent != nil ? _oscontrol_from_nsview(parent) : NULL;
 }
 
 /*---------------------------------------------------------------------------*/

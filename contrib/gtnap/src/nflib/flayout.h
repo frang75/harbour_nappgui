@@ -6,6 +6,8 @@ __EXTERN_C
 
 _nflib_api FLayout *flayout_create(const uint32_t ncols, const uint32_t nrows);
 
+_nflib_api uint16_t flayout_version(void);
+
 _nflib_api FLayout *flayout_read(Stream *stm);
 
 _nflib_api FLayout *flayout_read_with_vers(Stream *stm, const uint16_t vers);
@@ -70,6 +72,8 @@ _nflib_api void flayout_add_vline(FLayout *layout, FVline *vline, const uint32_t
 
 _nflib_api void flayout_add_layout(FLayout *layout, FLayout *sublayout, const uint32_t col, const uint32_t row);
 
+_nflib_api void flayout_add_embed(FLayout *layout, FEmbed *embed, const uint32_t col, const uint32_t row);
+
 _nflib_api uint32_t flayout_ncols(const FLayout *layout);
 
 _nflib_api uint32_t flayout_nrows(const FLayout *layout);
@@ -98,11 +102,15 @@ _nflib_api void flayout_rows_expand(const FLayout *layout, Layout *glayout);
 
 _nflib_api void flayout_cell_synchro(const FLayout *layout, Layout *glayout, const uint32_t col, const uint32_t row);
 
-_nflib_api Layout *flayout_to_gui(const FLayout *layout, const char_t *resource_path, const real32_t empty_width, const real32_t empty_height);
+_nflib_api void flayout_embed_paths(const FLayout *layout, ArrPt(String) *paths);
 
-_nflib_api GuiControl *flayout_search_gui_control(const FLayout *layout, Layout *gui_layout, const char_t *cell_name);
+_nflib_api bool_t flayout_embed_rename(FLayout *layout, const char_t *path, const char_t *new_path);
 
-_nflib_api Layout *flayout_search_cell_location(const FLayout *layout, Layout *gui_layout, const char_t *cell_name, uint32_t *col, uint32_t *row);
+_nflib_api Layout *flayout_to_gui(const FLayout *layout, const FEmbeds *embeds, const char_t *resource_path, const real32_t empty_width, const real32_t empty_height);
+
+_nflib_api GuiControl *flayout_search_gui_control(const FLayout *layout, const FEmbeds *embeds, Layout *gui_layout, const char_t *cell_name);
+
+_nflib_api Layout *flayout_search_cell_location(const FLayout *layout, const FEmbeds *embeds, Layout *gui_layout, const char_t *cell_name, uint32_t *col, uint32_t *row);
 
 _nflib_api bool_t flayout_allow_tabstop(const celltype_t type);
 

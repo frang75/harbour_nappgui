@@ -245,8 +245,8 @@ static void i_moved(OSWindow *window)
         {
             RECT rect;
             _osgui_frame_without_shadows(window->control.hwnd, &rect);
-            p.x = (real32_t)(rect.left);
-            p.y = (real32_t)(rect.top);
+            p.x = (real32_t)rect.left / window->scale;
+            p.y = (real32_t)rect.top / window->scale;
         }
 
         listener_event(window->OnMoved, ekGUI_EVENT_WND_MOVED, window, &p, NULL, OSWindow, EvPos, void);
@@ -503,7 +503,7 @@ static LRESULT CALLBACK i_WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPa
             {
                 /* Accelerator from button */
                 OSControl *control = cast(GetWindowLongPtr(ahwnd, GWLP_USERDATA), OSControl);
-                DWORD nwParam = MAKELONG(cmd, BN_CLICKED);
+                DWORD nwParam = (DWORD)MAKELONG(cmd, BN_CLICKED);
                 /* Simulates the click hightlight */
                 SendMessage(control->hwnd, BM_SETSTATE, 1, 0);
                 SendMessage(control->hwnd, WM_PAINT, 0, 0);

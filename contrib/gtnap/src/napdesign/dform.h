@@ -4,7 +4,7 @@
 
 DForm *dform_empty(Designer *app);
 
-DForm *dform_read(Stream *stm, Designer *app);
+DForm *dform_read(Stream *stm, Designer *app, fferror_t *error);
 
 DForm *dform_copy(const DForm *form);
 
@@ -14,9 +14,15 @@ void dform_write(Stream *stm, DForm *form);
 
 void dform_compose(DForm *form);
 
+bool_t dform_update_embeds(DForm *form);
+
 void dform_description(DForm *form, const char_t *desc);
 
 const char_t* dform_get_description(const DForm *form);
+
+void dform_embed_paths(const DForm *form, ArrPt(String) *paths);
+
+void dform_embed_rename(DForm *form, const char_t *path, const char_t *new_path);
 
 void dform_set(DForm *form, Panel *inspect, Panel *propedit);
 
@@ -44,6 +50,8 @@ bool_t dform_OnUndo(DForm *form, Panel *inspect, Panel *propedit);
 
 bool_t dform_OnRedo(DForm *form, Panel *inspect, Panel *propedit);
 
+bool_t dform_OnChangeEmbed(DForm *form, Window *window, Panel *inspect, Panel *propedit, const Font *font, const DSelect *sel);
+
 bool_t dform_OnPromoteLeft(DForm *form, const DSelect *sel, Panel *inspect, Panel *propedit);
 
 bool_t dform_OnPromoteRight(DForm *form, const DSelect *sel, Panel *inspect, Panel *propedit);
@@ -52,19 +60,25 @@ bool_t dform_OnPromoteTop(DForm *form, const DSelect *sel, Panel *inspect, Panel
 
 bool_t dform_OnPromoteBottom(DForm *form, const DSelect *sel, Panel *inspect, Panel *propedit);
 
+bool_t dform_OnPromoteCell(DForm *form, const DSelect *sel, Panel *inspect, Panel *propedit);
+
+bool_t dform_can_reduce(const DSelect *sel);
+
+bool_t dform_OnReduceLayout(DForm *form, const DSelect *sel, Panel *inspect, Panel *propedit);
+
 V2Df dform_get_origin(const DForm *form);
 
 DSelect dform_get_sel(const DForm *form);
 
 void dform_origin(DForm *form, const V2Df origin);
 
-void dform_insert_col(DForm *form, const DSelect *sel, const uint32_t col_id);
+void dform_insert_col(DForm *form, Panel *inspect, const DSelect *sel, const uint32_t col_id);
 
-void dform_insert_row(DForm *form, const DSelect *sel, const uint32_t row_id);
+void dform_insert_row(DForm *form, Panel *inspect, const DSelect *sel, const uint32_t row_id);
 
-void dform_remove_col(DForm *form, const DSelect *sel, const uint32_t col_id);
+void dform_remove_col(DForm *form, Panel *inspect, const DSelect *sel, const uint32_t col_id);
 
-void dform_remove_row(DForm *form, const DSelect *sel, const uint32_t row_id);
+void dform_remove_row(DForm *form, Panel *inspect, const DSelect *sel, const uint32_t row_id);
 
 void dform_synchro_cell_image(DForm *form, const DSelect *sel, const Image *image, const char_t *imgname);
 
@@ -128,6 +142,14 @@ FCell *dform_sel_fcell(const DSelect *sel);
 
 void dform_draw(const DForm *form, const widget_t swidget, const Font *default_font, const Font *bold_font, const cmode_t cmode, const DColors *colors, const char_t *form_name, const bool_t focus, DCtx *ctx);
 
+void dform_cell_name(const DForm *form, FCell *fcell, const char_t *name);
+
+bool_t dform_cell_name_dup(const DForm *form, const FCell *fcell, String **path);
+
+color_t dform_dup_color(void);
+
+const char_t *dform_layout_name(const DForm *form, const FLayout *flayout);
+
 uint32_t dform_selpath_size(const DForm *form);
 
 const char_t *dform_cell_type(const celltype_t type);
@@ -138,9 +160,13 @@ const char_t *dform_selpath_caption(const DForm *form, const uint32_t col, const
 
 const Image *dform_selpath_icon(const DForm *form, const uint32_t col, const uint32_t row);
 
+color_t dform_selpath_color(const DForm *form, const uint32_t col, const uint32_t row);
+
 void dform_inspect_select(DForm *form, Panel *propedit, const uint32_t row);
 
 void dform_set_need_save(DForm *form);
+
+bool_t dform_is_changed(const DForm *form);
 
 void dform_update_sel(DForm *form, const DSelect *sel);
 

@@ -744,7 +744,7 @@ void osbutton_bounds(const OSButton *button, const char_t *text, const real32_t 
         }
         else
         {
-            if (button->hpadding < woff)
+            if ((real32_t)button->hpadding < woff)
                 *width += woff;
             else
                 *width += (real32_t)button->hpadding;

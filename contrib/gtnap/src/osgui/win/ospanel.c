@@ -11,6 +11,7 @@
 /* Operating System native panel */
 
 #include "osgui_win.inl"
+#include "oslistener.inl"
 #include "ospanel_win.inl"
 #include "oscontrol_win.inl"
 #include "osbutton_win.inl"
@@ -365,13 +366,12 @@ static LRESULT CALLBACK i_WndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lP
     }
 
     case WM_MOUSEWHEEL:
+    case WM_MOUSEHWHEEL:
         if (panel->scroll != NULL)
         {
-            gui_orient_t orient = (GET_KEYSTATE_WPARAM(wParam) & MK_SHIFT) ? ekGUI_HORIZONTAL : ekGUI_VERTICAL;
-            gui_scroll_t event = ekGUI_SCROLL_STEP_LEFT;
-            if (GET_WHEEL_DELTA_WPARAM(wParam) < 0)
-                event = ekGUI_SCROLL_STEP_RIGHT;
-            _osscrolls_event(panel->scroll, orient, event, TRUE);
+            real32_t dx = 0, dy = 0;
+            _oslistener_wheel_delta(cast(panel, OSControl), uMsg, wParam, lParam, panel->scroll, &dx, &dy);
+            _osscrolls_wheel(panel->scroll, dx, dy, TRUE);
         }
         break;
 
@@ -872,7 +872,7 @@ void _ospanel_scroll(OSPanel *panel, const int32_t x, const int32_t y)
 {
     cassert_no_null(panel);
     if (panel->scroll != NULL)
-        _osscrolls_set(panel->scroll, (uint32_t)x, (uint32_t)y, TRUE);
+        _osscrolls_set(panel->scroll, x != INT32_MAX ? (uint32_t)x : UINT32_MAX, y != INT32_MAX ? (uint32_t)y : UINT32_MAX, TRUE);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -887,4 +887,17 @@ void _ospanel_scroll_frame(const OSPanel *panel, OSFrame *rect)
     rect->top = (int32_t)y;
     rect->right = (int32_t)(x + w);
     rect->bottom = (int32_t)(y + h);
+}
+
+/*---------------------------------------------------------------------------*/
+
+void _ospanel_scroll_max(const OSPanel *panel, int32_t *x, int32_t *y)
+{
+    uint32_t max_x, max_y;
+    cassert_no_null(panel);
+    cassert_no_null(x);
+    cassert_no_null(y);
+    _osscrolls_max(panel->scroll, &max_x, &max_y);
+    *x = (int32_t)max_x;
+    *y = (int32_t)max_y;
 }

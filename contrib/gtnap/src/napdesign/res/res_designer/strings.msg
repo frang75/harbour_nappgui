@@ -3,32 +3,36 @@ TEXT_OK             Ok
 TEXT_CANCEL         Cancel
 TEXT_COLUMNS        Columns
 TEXT_ROWS           Rows
-TEXT_NEW_LABEL      A new label will be placed in cell (%d, %d) of '%s' layout
-TEXT_NEW_BUTTON     A new push button will be placed in cell (%d, %d) of '%s' layout
-TEXT_NEW_CHECK      A new check box will be placed in cell (%d, %d) of '%s' layout
-TEXT_NEW_RADIO      A new radio button will be placed in cell (%d, %d) of '%s' layout
-TEXT_NEW_TOOL       A new tool button will be placed in cell (%d, %d) of '%s' layout
-TEXT_NEW_POPUP      A new popup button will be placed in cell (%d, %d) of '%s' layout
+TEXT_NEW_LABEL      A new label will be placed in cell '%s' (%d, %d)
+TEXT_NEW_BUTTON     A new push button will be placed in cell '%s' (%d, %d)
+TEXT_NEW_CHECK      A new check box will be placed in cell '%s' (%d, %d)
+TEXT_NEW_RADIO      A new radio button will be placed in cell '%s' (%d, %d)
+TEXT_NEW_TOOL       A new tool button will be placed in cell '%s' (%d, %d)
+TEXT_NEW_POPUP      A new popup button will be placed in cell '%s' (%d, %d)
 TEXT_NEW_ELEM_POPUP A new element will be added to popup in cell '%s'
 TEXT_NEW_ELEM_TABS  A new element will be added to tabcontrol in cell '%s'
 TEXT_NEW_ELEM_LIST  A new element will be added to listbox in cell '%s'
-TEXT_NEW_EDIT       A new editbox will be placed in cell (%d, %d) of '%s' layout
-TEXT_NEW_COMBO      A new combo box will be placed in cell (%d, %d) of '%s' layout
-TEXT_NEW_TABCTRL    A new tabcontrol will be placed in cell (%d, %d) of '%s' layout
-TEXT_NEW_LISTBOX    A new listbox will be placed in cell (%d, %d) of '%s' layout
-TEXT_NEW_SLIDER     A new slider will be placed in cell (%d, %d) of '%s' layout
-TEXT_NEW_VSLIDER    A new vertical slider will be placed in cell (%d, %d) of '%s' layout
-TEXT_NEW_PROGRESS   A new progressbar will be placed in cell (%d, %d) of '%s' layout
-TEXT_NEW_CUSTOMVIEW A new custom view will be placed in cell (%d, %d) of '%s' layout
-TEXT_NEW_SCROLLVIEW A new scroll view will be placed in cell (%d, %d) of '%s' layout
-TEXT_NEW_TEXTVIEW   A new textview will be placed in cell (%d, %d) of '%s' layout
-TEXT_NEW_IMAGEVIEW  A new imageview will be placed in cell (%d, %d) of '%s' layout
-TEXT_NEW_TABLEVIEW  A new tableview will be placed in cell (%d, %d) of '%s' layout
-TEXT_NEW_DATEVIEW   A new dateview will be placed in cell (%d, %d) of '%s' layout
-TEXT_NEW_PANEL      A new panel will be placed in cell (%d, %d) of '%s' layout
-TEXT_NEW_HLINE      A new horizontal separator will be placed in cell (%d, %d) of '%s' layout
-TEXT_NEW_VLINE      A new vertical separator will be placed in cell (%d, %d) of '%s' layout
-TEXT_NEW_SUBLAYOUT  A new sublayout will be placed in cell (%d, %d) of '%s' layout
+TEXT_NEW_EDIT       A new editbox will be placed in cell '%s' (%d, %d)
+TEXT_NEW_COMBO      A new combo box will be placed in cell '%s' (%d, %d)
+TEXT_NEW_TABCTRL    A new tabcontrol will be placed in cell '%s' (%d, %d)
+TEXT_NEW_LISTBOX    A new listbox will be placed in cell '%s' (%d, %d)
+TEXT_NEW_SLIDER     A new slider will be placed in cell '%s' (%d, %d)
+TEXT_NEW_VSLIDER    A new vertical slider will be placed in cell '%s' (%d, %d)
+TEXT_NEW_PROGRESS   A new progressbar will be placed in cell '%s' (%d, %d)
+TEXT_NEW_CUSTOMVIEW A new custom view will be placed in cell '%s' (%d, %d)
+TEXT_NEW_SCROLLVIEW A new scroll view will be placed in cell '%s' (%d, %d)
+TEXT_NEW_TEXTVIEW   A new textview will be placed in cell '%s' (%d, %d)
+TEXT_NEW_IMAGEVIEW  A new imageview will be placed in cell '%s' (%d, %d)
+TEXT_NEW_TABLEVIEW  A new tableview will be placed in cell '%s' (%d, %d)
+TEXT_NEW_DATEVIEW   A new dateview will be placed in cell '%s' (%d, %d)
+TEXT_NEW_PANEL      A new panel will be placed in cell '%s' (%d, %d)
+TEXT_NEW_HLINE      A new horizontal separator will be placed in cell '%s' (%d, %d)
+TEXT_NEW_VLINE      A new vertical separator will be placed in cell '%s' (%d, %d)
+TEXT_NEW_SUBLAYOUT  A new sublayout will be placed in cell '%s' (%d, %d)
+TEXT_NEW_EMBED      A new embedded layout will be placed in cell '%s' (%d, %d)
+TEXT_CHANGE_EMBED   Select the form embedded in cell '%s' (%d, %d)
+TEXT_EMBED_CYCLIC   The content can't be pasted here. It embeds a form that contains the current one.
+TEXT_NO_EMBED_FORMS There are no forms available to embed. The form must be saved in this folder and it can't contain the current form.
 TEXT_NEW_FORM       A new form will be created with this filename and properties
 TEXT_PROPS_FORM     Change the filename and forms properties
 
@@ -56,9 +60,11 @@ TEXT_IMAGE_PROPS    Imageview properties
 TEXT_TABLE_PROPS    Tableview properties
 TEXT_DATEVIEW_PROPS Dateview properties
 TEXT_PANEL_PROPS    Panel properties
+TEXT_EMBED_PROPS    Embedded layout properties
 TEXT_HLINE_PROPS    HorzLine properties
 TEXT_VLINE_PROPS    VertLine properties
 TEXT_LAYOUT         Layout
+TEXT_MAIN_LAYOUT    Main
 TEXT_LAYOUTS        Layouts
 TEXT_BUTTONS        Buttons
 TEXT_TEXT_WIDGETS   Text Widgets
@@ -70,6 +76,7 @@ TEXT_SINGLE_LAYOUT  Single Layout
 TEXT_VERT_LAYOUT    Vertical Layout
 TEXT_HORZ_LAYOUT    Horizontal Layout
 TEXT_GRID_LAYOUT    Grid Layout
+TEXT_EMBED_LAYOUT   Embedded Layout
 TEXT_FONT           Font
 TEXT_SIZE           Size
 TEXT_BOLD           Bold
@@ -191,6 +198,7 @@ TEXT_CELL_PANEL     PanelCell
 TEXT_CELL_HLINE     HLineCell
 TEXT_CELL_VLINE     VLineCell
 TEXT_CELL_LAYOUT    LayoutCell
+TEXT_CELL_EMBED     EmbeddedLayoutCell
 TEXT_FILE           File
 TEXT_FILENAME       Filename
 TEXT_DESCRIPTION    Description
@@ -214,6 +222,9 @@ TEXT_QUIT           Quit
 TEXT_OPEN_CAPTION   Select the form folder you want to work with.
 TEXT_ERROR_NAME     Error in form name
 TEXT_NAME_EXISTS    Form name '%s' already exists
+TEXT_ERROR_READ     Error reading form
+TEXT_FORM_CORRUPT   Error reading form '%s'. The file may be corrupt.
+TEXT_FORM_NEWER     Form '%s' was created with a newer version of Designer. Please update Designer to the latest version.
 TEXT_REMOVE_COLC    Remove column
 TEXT_REMOVE_ROWC    Remove row
 TEXT_NO_REMOVE_COL  Column '0' of layout '%s' can't be removed. At least, one column is required in the layout.
@@ -222,6 +233,12 @@ TEXT_REMOVE_FORM    The form '%s' will be deleted from the disk. This operation 
 TEXT_REMOVE_COL     The column '%d' of layout '%s' will be removed. Do you really want to continue?
 TEXT_REMOVE_ROW     The row '%d' of layout '%s' will be removed. Do you really want to continue?
 TEXT_FORM_REMOVE    Remove form
+TEXT_FORM_RENAME    Rename form
+TEXT_FORM_IN_USE    The form '%s' can't be deleted because it is embedded in these forms. Remove those embedded layouts first and save the changes.
+TEXT_RENAME_FORM    The form '%s' is embedded in these forms. If you rename it to '%s', they will be updated too.
+TEXT_RENAME_UNREAD  The form '%s' will be renamed to '%s'.
+TEXT_RENAME_ERROR   The form '%s' has not been renamed. The file of form '%s' can't be updated.
+TEXT_FORMS_UNREAD   These forms can't be read, so they have not been checked: %s
 TEXT_COL_REMOVE     Remove column
 TEXT_ROW_REMOVE     Remove row
 TEXT_SAVE_CHANGES   Save changes
@@ -233,8 +250,8 @@ TEXT_UNDO_STACK     Undo stack
 TEXT_PROMOTE        Promote
 TEXT_RUNTIME_PANEL  Runtime panel
 
-TIP_LAYOUT_NAME     Layout name. It will be useful to locate the layout at runtime.
-TIP_CELL_NAME       Cell name. It will be useful to locate the cell at runtime.
+TIP_CELL_NAME       Cell name. Used to locate the cell at runtime. Leave it empty for an automatic name. The '.' is not allowed.
+TIP_CELL_DUPLICATED Duplicated name: %s
 TIP_CELL_TABSTOP    If uncheck, this cell cannot be selected using the [TAB] key.
 TIP_CELL_VISIBLE    If uncheck, the cell content will be hidden in the final form, keeping its space.
 TIP_TOP_PADDING     Padding at top of cell (in px).
@@ -315,6 +332,7 @@ TIP_IMAGE_MHEIGHT   Imageview height.
 TIP_IMAGE_SCALE     Image scale mode (Aspect recommended).
 TIP_TABLE_MWIDTH    Tableview width.
 TIP_TABLE_MHEIGHT   Tableview height.
+TIP_EMBED_CHANGE    Change the embedded form.
 TIP_DATE_WDAY       First day of the week ('Locale' uses the operating system setting).
 TIP_COLUMN_TITLE    Column title.
 TIP_COLUMN_HALIGN   Column header alignment.
@@ -335,9 +353,12 @@ TIP_PROMOTE_LEFT    Promote this layout to a left cell
 TIP_PROMOTE_RIGHT   Promote this layout to a right cell
 TIP_PROMOTE_TOP     Promote this layout to a top cell
 TIP_PROMOTE_BOTTOM  Promote this layout to a bottom cell
+TIP_PROMOTE_CELL    Wrap this layout in a new single-cell layout
 TIP_CPROMOTE_LEFT   Promote this cell to a left cell
 TIP_CPROMOTE_RIGHT  Promote this cell to a right cell
 TIP_CPROMOTE_TOP    Promote this cell to a top cell
 TIP_CPROMOTE_BOTTOM Promote this cell to a bottom cell
+TIP_CPROMOTE_CELL   Wrap this cell in a new single-cell layout
+TIP_REDUCE_LAYOUT   Replace this layout with its only cell
 TIP_TABORDER_COLS   The tabstops will be moved column by column
 TIP_TABORDER_ROWS   The tabstops will be moved row by row

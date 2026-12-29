@@ -5,6 +5,7 @@
 #include "res_designer.h"
 #include <nflib/nflib.h>
 #include <nflib/flayout.h>
+#include <nflib/fembeds.h>
 #include <gui/gui.h>
 #include <gui/button.h>
 #include <gui/label.h>
@@ -67,7 +68,20 @@ static void i_remove_cell(DCell *cell)
 
 /*---------------------------------------------------------------------------*/
 
-DLayout *dlayout_from_flayout(const FLayout *flayout, const char_t *resource_path, const DColors *colors)
+static const FLayout *i_sublayout(const FEmbeds *embeds, const FCell *cell)
+{
+    cassert_no_null(cell);
+    if (cell->type == ekCELL_TYPE_LAYOUT)
+        return cell->widget.layout;
+    else if (cell->type == ekCELL_TYPE_EMBED)
+        return fembeds_layout(embeds, tc(cell->widget.embed->path));
+    else
+        return NULL;
+}
+
+/*---------------------------------------------------------------------------*/
+
+DLayout *dlayout_from_flayout(const FLayout *flayout, const FEmbeds *embeds, const char_t *resource_path, const DColors *colors)
 {
     DLayout *layout = heap_new(DLayout);
     uint32_t i, ncols = flayout_ncols(flayout);
@@ -166,9 +180,11 @@ DLayout *dlayout_from_flayout(const FLayout *flayout, const char_t *resource_pat
             {
                 dlayout_set_image(layout, nflib_default_view(), i, j, colors);
             }
-            else if (fcell->type == ekCELL_TYPE_LAYOUT)
+            else
             {
-                dcell->sublayout = dlayout_from_flayout(fcell->widget.layout, resource_path, colors);
+                const FLayout *fsublayout = i_sublayout(embeds, fcell);
+                if (fsublayout != NULL)
+                    dcell->sublayout = dlayout_from_flayout(fsublayout, embeds, resource_path, colors);
             }
 
             dcell += 1;
@@ -597,7 +613,7 @@ void dlayout_synchro_visual(DLayout *layout, const Layout *glayout, const V2Df g
 
 /*---------------------------------------------------------------------------*/
 
-void dlayout_path_at_pos(const DLayout *dlayout, const FLayout *flayout, const Layout *glayout, const real32_t x, const real32_t y, ArrSt(DSelect) *path)
+void dlayout_path_at_pos(const DLayout *dlayout, const FLayout *flayout, const FEmbeds *embeds, const Layout *glayout, const real32_t x, const real32_t y, ArrSt(DSelect) *path)
 {
     cassert_no_null(dlayout);
     if (r2d_containsf(&dlayout->rect, x, y) == TRUE)
@@ -676,7 +692,7 @@ void dlayout_path_at_pos(const DLayout *dlayout, const FLayout *flayout, const L
                 {
                     const FCell *fcell = flayout_ccell(flayout, sel->col, sel->row);
                     Layout *gsublayout = layout_get_layout(cast(glayout, Layout), sel->col, sel->row);
-                    dlayout_path_at_pos(cell->sublayout, fcell->widget.layout, gsublayout, x, y, path);
+                    dlayout_path_at_pos(cell->sublayout, i_sublayout(embeds, fcell), embeds, gsublayout, x, y, path);
                 }
 
                 return;
@@ -1160,7 +1176,32 @@ static void i_draw_dateview(DCtx *ctx, const DateView *view, const FDate *fdate,
 
 /*---------------------------------------------------------------------------*/
 
-static void i_draw_layout(const DLayout *dlayout, const FLayout *flayout, const Layout *glayout, const DSelect *hover, const DSelect *sel, const widget_t swidget, const Font *default_font, const DColors *colors, DCtx *ctx)
+/* The embedded form is missing, unreadable or creates a cycle */
+static void i_draw_embed_error(DCtx *ctx, const Font *font, const char_t *path, const R2Df *rect, const bool_t hover, const DColors *colors)
+{
+    color_t red = gui_alt_color(color_rgb(200, 0, 0), color_rgb(255, 100, 100));
+    color_t color = hover ? colors->select : red;
+    real32_t twidth, theight;
+    font_extents(font, path, -1.f, &twidth, &theight);
+    draw_font(ctx, font);
+    draw_line_color(ctx, color);
+    draw_text_color(ctx, color);
+    draw_fill_color(ctx, colors->back);
+    draw_line_width(ctx, 2);
+    draw_rect(ctx, ekFILLSK, rect->pos.x, rect->pos.y, rect->size.width, rect->size.height);
+    draw_line_width(ctx, 1);
+    draw_line_color(ctx, colors->main);
+    draw_text_width(ctx, rect->size.width);
+    draw_text_halign(ctx, ekCENTER);
+    draw_text_trim(ctx, ekELLIPEND);
+    drawctrl_text(ctx, path, (int32_t)rect->pos.x, (int32_t)(rect->pos.y + (rect->size.height - theight) / 2.f), ekCTRL_STATE_NORMAL);
+    draw_text_width(ctx, -1);
+    draw_text_halign(ctx, ekLEFT);
+}
+
+/*---------------------------------------------------------------------------*/
+
+static void i_draw_layout(const DLayout *dlayout, const FLayout *flayout, const FEmbeds *embeds, const Layout *glayout, const DSelect *hover, const DSelect *sel, const widget_t swidget, const Font *default_font, const DColors *colors, DCtx *ctx)
 {
     V2Df laypos;
     S2Df laysize;
@@ -1694,7 +1735,7 @@ static void i_draw_layout(const DLayout *dlayout, const FLayout *flayout, const 
                     T2Df t2d;
                     real32_t imgwidth = (real32_t)image_width(image);
                     real32_t imgheight = (real32_t)image_height(image);
-                    real32_t scalex = dcell->content_rect.size.width /imgwidth;
+                    real32_t scalex = dcell->content_rect.size.width / imgwidth;
                     real32_t scaley = dcell->content_rect.size.height / imgheight;
                     t2d_movef(&t2d, kT2D_IDENTf, dcell->content_rect.pos.x, dcell->content_rect.pos.y);
                     t2d_scalef(&t2d, &t2d, scalex, scaley);
@@ -1918,9 +1959,23 @@ static void i_draw_layout(const DLayout *dlayout, const FLayout *flayout, const 
             case ekCELL_TYPE_LAYOUT:
             {
                 Layout *gsublayout = cell_layout(gcell);
-                i_draw_layout(dcell->sublayout, fcell->widget.layout, gsublayout, hover, sel, swidget, default_font, colors, ctx);
+                i_draw_layout(dcell->sublayout, fcell->widget.layout, embeds, gsublayout, hover, sel, swidget, default_font, colors, ctx);
                 break;
             }
+
+            case ekCELL_TYPE_EMBED:
+                if (dcell->sublayout != NULL)
+                {
+                    /* The embedded cells can be selected, but no new widgets can be added */
+                    const FLayout *fsublayout = i_sublayout(embeds, fcell);
+                    Layout *gsublayout = cell_layout(gcell);
+                    i_draw_layout(dcell->sublayout, fsublayout, embeds, gsublayout, hover, sel, ekWIDGET_SELECT, default_font, colors, ctx);
+                }
+                else
+                {
+                    i_draw_embed_error(ctx, default_font, tc(fcell->widget.embed->path), &dcell->content_rect, issel, colors);
+                }
+                break;
 
             default:
                 cassert_default(fcell->type);
@@ -2105,17 +2160,18 @@ static void i_draw_shading(const DSelect *sel, const DColors *colors, DCtx *ctx)
 
 static void i_draw_col_row(const DSelect *sel, const Font *font, const DColors *colors, DCtx *ctx)
 {
-    cassert_no_null(sel);
     cassert_no_null(colors);
-    if (sel->dlayout != NULL && sel->elem != ekLAYELEM_CELL)
+    if (sel != NULL && sel->dlayout != NULL)
     {
         char_t text[64];
         const real32_t offset = 10;
+        cassert(sel->elem == ekLAYELEM_CELL);
         cassert_no_null(sel->dlayout);
         draw_line_width(ctx, 2);
         draw_font(ctx, font);
 
-        if (sel->col != UINT32_MAX)
+        /* With a single column/row, the rectangle doesn't provide any information */
+        if (sel->col != UINT32_MAX && arrst_size(sel->dlayout->cols, DColumn) > 1)
         {
             const DColumn *col = arrst_get_const(sel->dlayout->cols, sel->col, DColumn);
             R2Df rect = col->rect;
@@ -2129,7 +2185,7 @@ static void i_draw_col_row(const DSelect *sel, const Font *font, const DColors *
             draw_text(ctx, text, rect.pos.x + rect.size.width / 2, rect.pos.y);
         }
 
-        if (sel->row != UINT32_MAX)
+        if (sel->row != UINT32_MAX && arrst_size(sel->dlayout->rows, DRow) > 1)
         {
             const DRow *row = arrst_get_const(sel->dlayout->rows, sel->row, DRow);
             R2Df rect = row->rect;
@@ -2174,7 +2230,7 @@ static void i_draw_cell_ids(const DSelect *sel, const Font *font, const DColors 
 
 /*---------------------------------------------------------------------------*/
 
-void dlayout_draw(const DLayout *dlayout, const FLayout *flayout, const Layout *glayout, const DSelect *hover, const DSelect *sel, const widget_t swidget, const Font *default_font, const Font *bold_font, const cmode_t cmode, const DColors *colors, const char_t *form_name, const bool_t focus, DCtx *ctx)
+void dlayout_draw(const DLayout *dlayout, const FLayout *flayout, const FEmbeds *embeds, const Layout *glayout, const DSelect *hover, const DSelect *sel, const DSelect *colrow, const widget_t swidget, const Font *default_font, const Font *bold_font, const cmode_t cmode, const DColors *colors, const char_t *form_name, const bool_t focus, DCtx *ctx)
 {
     cassert_no_null(colors);
     cassert_no_null(dlayout);
@@ -2186,7 +2242,7 @@ void dlayout_draw(const DLayout *dlayout, const FLayout *flayout, const Layout *
         draw_r2df(ctx, ekFILLSK, &dlayout->rect);
         i_draw_grid(ctx, colors, &dlayout->rect);
         i_draw_frame(ctx, default_font, colors, form_name, &dlayout->rect);
-        i_draw_layout(dlayout, flayout, glayout, hover, sel, swidget, default_font, colors, ctx);
+        i_draw_layout(dlayout, flayout, embeds, glayout, hover, sel, swidget, default_font, colors, ctx);
         draw_fill_color(ctx, (focus == TRUE) ? colors->select : colors->main);
         i_draw_bounds(sel, colors, ctx);
         break;
@@ -2194,7 +2250,7 @@ void dlayout_draw(const DLayout *dlayout, const FLayout *flayout, const Layout *
     case ekCMODE_SKELETON:
         i_draw_shading(sel, colors, ctx);
         i_draw_skeleton(dlayout, colors, ctx);
-        i_draw_col_row(sel, bold_font, colors, ctx);
+        i_draw_col_row(colrow, bold_font, colors, ctx);
         draw_fill_color(ctx, colors->main);
         i_draw_cell_ids(sel, default_font, colors, ctx);
 

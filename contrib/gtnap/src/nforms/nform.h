@@ -4,9 +4,9 @@
 
 __EXTERN_C
 
-_nforms_api NForm *nform_from_data(const byte_t *data, const uint32_t size);
+_nforms_api NForm *nform_from_data(const byte_t *data, const uint32_t size, const char_t *embed_path, String **error);
 
-_nforms_api NForm *nform_from_file(const char_t *pathname, ferror_t *error);
+_nforms_api NForm *nform_from_file(const char_t *pathname, String **error);
 
 _nforms_api void nform_destroy(NForm **form);
 

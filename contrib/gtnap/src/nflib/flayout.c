@@ -26,6 +26,8 @@
 #include "fpanel.h"
 #include "fhline.h"
 #include "fvline.h"
+#include "fembed.h"
+#include "fembeds.h"
 #include <gui/gui.h>
 #include <gui/cell.h>
 #include <gui/layout.h>
@@ -49,6 +51,7 @@
 #include <draw2d/color.h>
 #include <draw2d/image.h>
 #include <geom2d/s2d.h>
+#include <core/arrpt.h>
 #include <core/arrst.h>
 #include <core/dbind.h>
 #include <core/heap.h>
@@ -60,7 +63,7 @@
 
 /*---------------------------------------------------------------------------*/
 
-static uint16_t i_VERSION = 15;
+static uint16_t i_VERSION = 18;
 static void i_write_layout(Stream *stm, const FLayout *layout);
 
 /*---------------------------------------------------------------------------*/
@@ -181,6 +184,10 @@ static void i_remove_cell(FCell *cell)
         flayout_destroy(&cell->widget.layout);
         break;
 
+    case ekCELL_TYPE_EMBED:
+        fembed_destroy(&cell->widget.embed);
+        break;
+
     default:
         cassert_default(cell->type);
     }
@@ -208,6 +215,7 @@ static void i_remove_cell(FCell *cell)
     cassert(cell->widget.hline == NULL);
     cassert(cell->widget.vline == NULL);
     cassert(cell->widget.layout == NULL);
+    cassert(cell->widget.embed == NULL);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -245,6 +253,7 @@ FLayout *flayout_create(const uint32_t ncols, const uint32_t nrows)
         {
             FCell *cell = arrst_new0(layout->cells, FCell);
             cell->name = str_c("");
+            cell->user_name = FALSE;
             cell->tabstop = TRUE;
             cell->visible = TRUE;
             cell->type = ekCELL_TYPE_EMPTY;
@@ -611,12 +620,26 @@ static FVline *i_read_vline(Stream *stm)
 
 /*---------------------------------------------------------------------------*/
 
+static FEmbed *i_read_embed(Stream *stm)
+{
+    FEmbed *embed = heap_new0(FEmbed);
+    embed->path = str_read(stm);
+    return embed;
+}
+
+/*---------------------------------------------------------------------------*/
+
 static void i_read_cell(Stream *stm, FCell *cell, const uint16_t *vers)
 {
     cassert_no_null(cell);
     cassert_no_null(vers);
     bmem_zero(cell, FCell);
     cell->name = str_read(stm);
+
+    if (*vers >= 17)
+        cell->user_name = stm_read_bool(stm);
+    else
+        cell->user_name = TRUE;
 
     if (*vers >= 7)
         cell->tabstop = stm_read_bool(stm);
@@ -726,9 +749,19 @@ static void i_read_cell(Stream *stm, FCell *cell, const uint16_t *vers)
         else
             cell->widget.layout = flayout_read(stm);
         break;
+    case ekCELL_TYPE_EMBED:
+        cell->widget.embed = i_read_embed(stm);
+        break;
     default:
         cassert_default(cell->type);
     }
+}
+
+/*---------------------------------------------------------------------------*/
+
+uint16_t flayout_version(void)
+{
+    return i_VERSION;
 }
 
 /*---------------------------------------------------------------------------*/
@@ -746,7 +779,12 @@ FLayout *flayout_read_with_vers(Stream *stm, const uint16_t vers)
     if (vers <= i_VERSION)
     {
         FLayout *layout = heap_new0(FLayout);
-        layout->name = str_read(stm);
+
+        if (vers < 16)
+        {
+            String *name = str_read(stm);
+            str_destroy(&name);
+        }
 
         if (vers >= 7)
             layout->row_tabstop = stm_read_bool(stm);
@@ -798,7 +836,6 @@ FLayout *flayout_read_with_vers(Stream *stm, const uint16_t vers)
 void flayout_destroy(FLayout **layout)
 {
     cassert_no_null(layout);
-    str_destroy(&(*layout)->name);
     str_destroy(&(*layout)->group_title);
     arrst_destroy(&(*layout)->cols, i_remove_column, FColumn);
     arrst_destroy(&(*layout)->rows, i_remove_row, FRow);
@@ -1068,10 +1105,19 @@ static void i_write_vline(Stream *stm, const FVline *vline)
 
 /*---------------------------------------------------------------------------*/
 
+static void i_write_embed(Stream *stm, const FEmbed *embed)
+{
+    cassert_no_null(embed);
+    str_write(stm, embed->path);
+}
+
+/*---------------------------------------------------------------------------*/
+
 static void i_write_cell(Stream *stm, const FCell *cell)
 {
     cassert_no_null(cell);
     str_write(stm, cell->name);
+    stm_write_bool(stm, cell->user_name);
     stm_write_bool(stm, cell->tabstop);
     stm_write_bool(stm, cell->visible);
     stm_write_enum(stm, cell->type, celltype_t);
@@ -1125,10 +1171,10 @@ static void i_write_cell(Stream *stm, const FCell *cell)
     case ekCELL_TYPE_PROGRESS:
         i_write_progress(stm, cell->widget.progress);
         break;
-     case ekCELL_TYPE_VIEW:
+    case ekCELL_TYPE_VIEW:
         i_write_view(stm, cell->widget.view);
         break;
-     case ekCELL_TYPE_SCROLL_VIEW:
+    case ekCELL_TYPE_SCROLL_VIEW:
         i_write_sview(stm, cell->widget.sview);
         break;
     case ekCELL_TYPE_TEXT:
@@ -1155,6 +1201,9 @@ static void i_write_cell(Stream *stm, const FCell *cell)
     case ekCELL_TYPE_LAYOUT:
         i_write_layout(stm, cell->widget.layout);
         break;
+    case ekCELL_TYPE_EMBED:
+        i_write_embed(stm, cell->widget.embed);
+        break;
     default:
         cassert_default(cell->type);
     }
@@ -1165,7 +1214,6 @@ static void i_write_cell(Stream *stm, const FCell *cell)
 static void i_write_layout(Stream *stm, const FLayout *layout)
 {
     cassert_no_null(layout);
-    str_write(stm, layout->name);
     stm_write_bool(stm, layout->row_tabstop);
     stm_write_r32(stm, layout->margin_left);
     stm_write_r32(stm, layout->margin_top);
@@ -1641,6 +1689,20 @@ void flayout_add_layout(FLayout *layout, FLayout *sublayout, const uint32_t col,
 
 /*---------------------------------------------------------------------------*/
 
+void flayout_add_embed(FLayout *layout, FEmbed *embed, const uint32_t col, const uint32_t row)
+{
+    FCell *cell = i_cell(layout, col, row);
+    cassert_no_null(cell);
+    cassert_no_null(embed);
+    cassert(cell->type == ekCELL_TYPE_EMPTY);
+    cell->type = ekCELL_TYPE_EMBED;
+    cell->halign = ekHALIGN_JUSTIFY;
+    cell->valign = ekVALIGN_JUSTIFY;
+    cell->widget.embed = embed;
+}
+
+/*---------------------------------------------------------------------------*/
+
 uint32_t flayout_ncols(const FLayout *layout)
 {
     cassert_no_null(layout);
@@ -1851,7 +1913,41 @@ void flayout_cell_synchro(const FLayout *layout, Layout *glayout, const uint32_t
 
 /*---------------------------------------------------------------------------*/
 
-Layout *flayout_to_gui(const FLayout *layout, const char_t *resource_path, const real32_t empty_width, const real32_t empty_height)
+void flayout_embed_paths(const FLayout *layout, ArrPt(String) *paths)
+{
+    cassert_no_null(layout);
+    arrst_foreach_const(cell, layout->cells, FCell)
+        if (cell->type == ekCELL_TYPE_LAYOUT)
+            flayout_embed_paths(cell->widget.layout, paths);
+        else if (cell->type == ekCELL_TYPE_EMBED)
+            arrpt_append(paths, str_copy(cell->widget.embed->path), String);
+    arrst_end()
+}
+
+/*---------------------------------------------------------------------------*/
+
+bool_t flayout_embed_rename(FLayout *layout, const char_t *path, const char_t *new_path)
+{
+    bool_t renamed = FALSE;
+    cassert_no_null(layout);
+    arrst_foreach(cell, layout->cells, FCell)
+        if (cell->type == ekCELL_TYPE_LAYOUT)
+        {
+            if (flayout_embed_rename(cell->widget.layout, path, new_path) == TRUE)
+                renamed = TRUE;
+        }
+        else if (cell->type == ekCELL_TYPE_EMBED && str_equ(cell->widget.embed->path, path) == TRUE)
+        {
+            str_upd(&cell->widget.embed->path, new_path);
+            renamed = TRUE;
+        }
+    arrst_end()
+    return renamed;
+}
+
+/*---------------------------------------------------------------------------*/
+
+Layout *flayout_to_gui(const FLayout *layout, const FEmbeds *embeds, const char_t *resource_path, const real32_t empty_width, const real32_t empty_height)
 {
     uint32_t ncols = 0, nrows = 0;
     Layout *glayout = NULL;
@@ -2075,8 +2171,24 @@ Layout *flayout_to_gui(const FLayout *layout, const char_t *resource_path, const
 
                 case ekCELL_TYPE_LAYOUT:
                 {
-                    Layout *gsublayout = flayout_to_gui(cells->widget.layout, resource_path, empty_width, empty_height);
+                    Layout *gsublayout = flayout_to_gui(cells->widget.layout, embeds, resource_path, empty_width, empty_height);
                     layout_layout(glayout, gsublayout, i, j);
+                    break;
+                }
+
+                case ekCELL_TYPE_EMBED:
+                {
+                    const FLayout *sublayout = fembeds_layout(embeds, tc(cells->widget.embed->path));
+                    if (sublayout != NULL)
+                    {
+                        Layout *gsublayout = flayout_to_gui(sublayout, embeds, resource_path, empty_width, empty_height);
+                        layout_layout(glayout, gsublayout, i, j);
+                    }
+                    else
+                    {
+                        Cell *gcell = layout_cell(glayout, i, j);
+                        cell_force_size(gcell, empty_width, empty_height);
+                    }
                     break;
                 }
 
@@ -2095,98 +2207,150 @@ Layout *flayout_to_gui(const FLayout *layout, const char_t *resource_path, const
 
 /*---------------------------------------------------------------------------*/
 
-static GuiControl *i_search_gui_control(const FLayout *layout, Layout *gui_layout, const char_t *cell_name, Layout **loc_layout, uint32_t *loc_col, uint32_t *loc_row)
+typedef struct _celloc_t CelLoc;
+
+struct _celloc_t
+{
+    const FCell *cell;
+    Layout *glayout;
+    uint32_t col;
+    uint32_t row;
+};
+
+/*---------------------------------------------------------------------------*/
+
+static const FLayout *i_sublayout(const FCell *cell, const FEmbeds *embeds)
+{
+    cassert_no_null(cell);
+    if (cell->type == ekCELL_TYPE_LAYOUT)
+        return cell->widget.layout;
+    if (cell->type == ekCELL_TYPE_EMBED)
+        return fembeds_layout(embeds, tc(cell->widget.embed->path));
+    return NULL;
+}
+
+/*---------------------------------------------------------------------------*/
+
+static bool_t i_search_name(const FLayout *layout, const FEmbeds *embeds, Layout *glayout, const char_t *name, const uint32_t len, const bool_t only_layouts, CelLoc *loc);
+
+/* Search in the own cells of 'layout', or only inside its embedded layouts */
+static bool_t i_search_pass(const FLayout *layout, const FEmbeds *embeds, Layout *glayout, const char_t *name, const uint32_t len, const bool_t only_layouts, const bool_t in_embeds, CelLoc *loc)
 {
     const FCell *cells = NULL;
     uint32_t i, j, ncols = 0, nrows = 0;
     cassert_no_null(layout);
+    cassert_no_null(loc);
     cells = arrst_all_const(layout->cells, FCell);
     ncols = arrst_size(layout->cols, FColumn);
     nrows = arrst_size(layout->rows, FRow);
 
     for (j = 0; j < nrows; ++j)
     {
-        for (i = 0; i < ncols; ++i)
+        for (i = 0; i < ncols; ++i, ++cells)
         {
-            if (str_equ(cells->name, cell_name) == TRUE)
-            {
-                switch (cells->type)
-                {
-                case ekCELL_TYPE_LABEL:
-                case ekCELL_TYPE_BUTTON:
-                case ekCELL_TYPE_CHECK:
-                case ekCELL_TYPE_RADIO:
-                case ekCELL_TYPE_TOOL:
-                case ekCELL_TYPE_POPUP:
-                case ekCELL_TYPE_EDIT:
-                case ekCELL_TYPE_COMBO:
-                case ekCELL_TYPE_TABS:
-                case ekCELL_TYPE_LISTBOX:
-                case ekCELL_TYPE_SLIDER:
-                case ekCELL_TYPE_VSLIDER:
-                case ekCELL_TYPE_PROGRESS:
-                case ekCELL_TYPE_VIEW:
-                case ekCELL_TYPE_SCROLL_VIEW:
-                case ekCELL_TYPE_TEXT:
-                case ekCELL_TYPE_IMAGE:
-                case ekCELL_TYPE_TABLEVIEW:
-                case ekCELL_TYPE_DATEVIEW:
-                case ekCELL_TYPE_PANEL:
-                case ekCELL_TYPE_HLINE:
-                case ekCELL_TYPE_VLINE:
-                {
-                    Cell *gcell = layout_cell(gui_layout, i, j);
-                    ptr_assign(loc_layout, gui_layout);
-                    ptr_assign(loc_col, i);
-                    ptr_assign(loc_row, j);
-                    return cell_control(gcell);
-                }
+            const FLayout *sublayout = i_sublayout(cells, embeds);
 
-                case ekCELL_TYPE_EMPTY:
-                case ekCELL_TYPE_LAYOUT:
-                    break;
-                default:
-                    cassert_default(cells->type);
+            if (in_embeds == FALSE && cells->type != ekCELL_TYPE_EMPTY && (only_layouts == FALSE || sublayout != NULL))
+            {
+                if (str_len(cells->name) == len && str_equ_cn(tc(cells->name), name, len) == TRUE)
+                {
+                    loc->cell = cells;
+                    loc->glayout = glayout;
+                    loc->col = i;
+                    loc->row = j;
+                    return TRUE;
                 }
             }
 
-            if (cells->type == ekCELL_TYPE_LAYOUT)
+            if (sublayout != NULL)
             {
-                Cell *gcell = layout_cell(gui_layout, i, j);
-                Layout *gsub_layout = cell_layout(gcell);
-                GuiControl *control = i_search_gui_control(cells->widget.layout, gsub_layout, cell_name, loc_layout, loc_col, loc_row);
-                if (control != NULL)
-                    return control;
+                Layout *gsublayout = cell_layout(layout_cell(glayout, i, j));
+                if (cells->type == ekCELL_TYPE_LAYOUT)
+                {
+                    if (i_search_pass(sublayout, embeds, gsublayout, name, len, only_layouts, in_embeds, loc) == TRUE)
+                        return TRUE;
+                }
+                else if (in_embeds == TRUE)
+                {
+                    if (i_search_name(sublayout, embeds, gsublayout, name, len, only_layouts, loc) == TRUE)
+                        return TRUE;
+                }
             }
-
-            cells += 1;
         }
     }
 
+    return FALSE;
+}
+
+/*---------------------------------------------------------------------------*/
+
+/* The own cells have priority over the cells of embedded layouts */
+static bool_t i_search_name(const FLayout *layout, const FEmbeds *embeds, Layout *glayout, const char_t *name, const uint32_t len, const bool_t only_layouts, CelLoc *loc)
+{
+    if (i_search_pass(layout, embeds, glayout, name, len, only_layouts, FALSE, loc) == TRUE)
+        return TRUE;
+    return i_search_pass(layout, embeds, glayout, name, len, only_layouts, TRUE, loc);
+}
+
+/*---------------------------------------------------------------------------*/
+
+/* 'cell_name' can be a simple name ("city") or a qualified one ("billing.address.city").
+   Each level is a cell with a sublayout, at any depth inside the previous one */
+static bool_t i_search_cell(const FLayout *layout, const FEmbeds *embeds, Layout *glayout, const char_t *cell_name, CelLoc *loc)
+{
+    const char_t *name = cell_name;
+    const char_t *dot = NULL;
+
+    /* Forms created before the qualified names can have cells with '.' */
+    if (i_search_name(layout, embeds, glayout, name, str_len_c(name), FALSE, loc) == TRUE)
+        return TRUE;
+
+    dot = str_str(name, ".");
+    if (dot == NULL)
+        return FALSE;
+
+    while (dot != NULL)
+    {
+        /* Empty level */
+        if (dot == name)
+            return FALSE;
+
+        if (i_search_name(layout, embeds, glayout, name, (uint32_t)(dot - name), TRUE, loc) == FALSE)
+            return FALSE;
+
+        layout = i_sublayout(loc->cell, embeds);
+        glayout = cell_layout(layout_cell(loc->glayout, loc->col, loc->row));
+        name = dot + 1;
+        dot = str_str(name, ".");
+    }
+
+    if (str_empty_c(name) == TRUE)
+        return FALSE;
+
+    return i_search_name(layout, embeds, glayout, name, str_len_c(name), FALSE, loc);
+}
+
+/*---------------------------------------------------------------------------*/
+
+GuiControl *flayout_search_gui_control(const FLayout *layout, const FEmbeds *embeds, Layout *gui_layout, const char_t *cell_name)
+{
+    CelLoc loc;
+    /* Cells with a sublayout have no control */
+    if (i_search_cell(layout, embeds, gui_layout, cell_name, &loc) == TRUE)
+        return cell_control(layout_cell(loc.glayout, loc.col, loc.row));
     return NULL;
 }
 
 /*---------------------------------------------------------------------------*/
 
-GuiControl *flayout_search_gui_control(const FLayout *layout, Layout *gui_layout, const char_t *cell_name)
+Layout *flayout_search_cell_location(const FLayout *layout, const FEmbeds *embeds, Layout *gui_layout, const char_t *cell_name, uint32_t *col, uint32_t *row)
 {
-    return i_search_gui_control(layout, gui_layout, cell_name, NULL, NULL, NULL);
-}
-
-/*---------------------------------------------------------------------------*/
-
-Layout *flayout_search_cell_location(const FLayout *layout, Layout *gui_layout, const char_t *cell_name, uint32_t *col, uint32_t *row)
-{
-    GuiControl *control = NULL;
-    Layout *loc_layout = NULL;
-    uint32_t loc_col = UINT32_MAX;
-    uint32_t loc_row = UINT32_MAX;
-    control = i_search_gui_control(layout, gui_layout, cell_name, &loc_layout, &loc_col, &loc_row);
-    if (control != NULL)
+    CelLoc loc;
+    if (i_search_cell(layout, embeds, gui_layout, cell_name, &loc) == TRUE)
     {
-        ptr_assign(col, loc_col);
-        ptr_assign(row, loc_row);
-        return loc_layout;
+        ptr_assign(col, loc.col);
+        ptr_assign(row, loc.row);
+        return loc.glayout;
     }
 
     return NULL;
@@ -2224,6 +2388,7 @@ bool_t flayout_allow_tabstop(const celltype_t type)
     case ekCELL_TYPE_DATEVIEW:
     case ekCELL_TYPE_PANEL:
     case ekCELL_TYPE_LAYOUT:
+    case ekCELL_TYPE_EMBED:
         return TRUE;
 
     default:
