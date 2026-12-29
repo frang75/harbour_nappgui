@@ -817,7 +817,7 @@ static void i_OnLayoutNotify(PropData *data, Event *e)
     cassert_no_null(data);
     cassert(data->has_layout == TRUE);
     cassert(event_type(e) == ekGUI_EVENT_OBJCHANGE);
-    cassert(evbind_object(e, FLayout) == data->laysel.flayout);
+    cassert_unref(evbind_object(e, FLayout) == data->laysel.flayout, e);
     dform_synchro_layout(data->form, &data->laysel);
     dform_compose(data->form);
     designer_canvas_update(data->app);

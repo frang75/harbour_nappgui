@@ -1545,7 +1545,7 @@ static uint32_t i_count_db_children(HbNapFArea2 *parea, HB_ULONG precno, HbNapFA
     key = hb_itemDo(parea->relkey, 0);
     SELF_SEEK(carea->area, HB_FALSE, key, HB_FALSE);
     SELF_FOUND(carea->area, &found);
-    if (found == HB_TRUE)
+    if (found != HB_FALSE)
     {
         HB_BOOL eof = HB_FALSE;
         SELF_EOF(carea->area, &eof);
@@ -1604,7 +1604,7 @@ static void i_build_children(HbNapFDBConn *dbconn, NodeSt(HbNapFNode) *parent, u
     SELF_SEEK(carea->area, HB_FALSE, key, HB_FALSE);
 
     SELF_FOUND(carea->area, &found);
-    if (found == HB_TRUE)
+    if (found != HB_FALSE)
     {
         HB_BOOL eof = HB_FALSE;
         uint32_t nareas = arrst_size(dbconn->areas, HbNapFArea2);

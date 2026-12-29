@@ -3301,8 +3301,8 @@ FCell *dform_sel_fcell(const DSelect *sel)
 
 void dform_draw(const DForm *form, const widget_t swidget, const Font *default_font, const Font *bold_font, const cmode_t cmode, const DColors *colors, const char_t *form_name, const bool_t focus, DCtx *ctx)
 {
-    cassert_no_null(form);
     const DSelect *colrow = NULL;
+    cassert_no_null(form);
     cassert_no_null(form->fform);
 
     /* Layout node selected (main or sublayout): Highlight the (col, row) of its child cell in the selection path */

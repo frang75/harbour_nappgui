@@ -2592,17 +2592,17 @@ void designer_undo_stack(Designer *app, const uint32_t size)
     if (size < 1024 * 1024)
     {
         real32_t kb = (real32_t)size / (real32_t)1024;
-        str = str_printf("%s: %.1fK", gui_text(TEXT_UNDO_STACK), kb);
+        str = str_printf("%s: %.1fK", gui_text(TEXT_UNDO_STACK), (real64_t)kb);
     }
     else if (size < 1024 * 1024 * 1024)
     {
         real32_t mb = (real32_t)size / (real32_t)(1024 * 1024);
-        str = str_printf("%s: %.1fM", gui_text(TEXT_UNDO_STACK), mb);
+        str = str_printf("%s: %.1fM", gui_text(TEXT_UNDO_STACK), (real64_t)mb);
     }
     else
     {
         real32_t gb = (real32_t)size / (real32_t)(1024 * 1024 * 1024);
-        str = str_printf("%s: %.1fG", gui_text(TEXT_UNDO_STACK), gb);
+        str = str_printf("%s: %.1fG", gui_text(TEXT_UNDO_STACK), (real64_t)gb);
     }
 
     label_text(app->undo_label, tc(str));

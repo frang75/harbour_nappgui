@@ -2163,9 +2163,9 @@ static void i_draw_col_row(const DSelect *sel, const Font *font, const DColors *
     cassert_no_null(colors);
     if (sel != NULL && sel->dlayout != NULL)
     {
-        cassert(sel->elem == ekLAYELEM_CELL);
         char_t text[64];
         const real32_t offset = 10;
+        cassert(sel->elem == ekLAYELEM_CELL);
         cassert_no_null(sel->dlayout);
         draw_line_width(ctx, 2);
         draw_font(ctx, font);
